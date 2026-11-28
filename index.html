@@ -98,9 +98,19 @@ button.kat:hover{background:var(--page)}
 .yr{padding:10px 0;border-bottom:1px solid var(--line)}
 .yr:last-child{border-bottom:0}
 .yr-h{display:flex;justify-content:space-between;font-weight:600;color:var(--ink);margin-bottom:4px}
-.yr-g{display:grid;grid-template-columns:1fr auto;gap:3px 12px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.yr-g{display:grid;grid-template-columns:1fr auto;gap:1px 0;margin:0 -6px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .yr-g span:nth-child(even){text-align:right;color:var(--text)}
 .yr-g span.neg{color:var(--bad)}.yr-g span.pos{color:var(--pos)}
+.yr-g>*,.acc>*{padding:3px 6px;transition:background .12s var(--ease),box-shadow .12s var(--ease)}
+/* Markierung der Zeile unter der Maus (Beschriftung und Betrag gemeinsam) */
+.hl{background:var(--accent-soft)}
+.hl.hl-a{border-radius:6px 0 0 6px;box-shadow:inset 3px 0 0 var(--accent)}
+.hl.hl-z{border-radius:0 6px 6px 0}
+.hl.hl-a.hl-z{border-radius:6px}
+.card>.pot-h,div.kat,div.row,.dv{border-radius:6px;transition:background .12s var(--ease),box-shadow .12s var(--ease)}
+.card>.pot-h{padding:3px 6px;margin:0 -6px}
+.dv{padding:4px 6px;margin:0 -6px}
+.card>.pot-h:hover,div.kat:hover,div.row:hover,.dv:hover{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
 .dv{display:grid;grid-template-columns:44px 1fr 1fr 92px;align-items:center;gap:0 6px;font-size:13px;padding:4px 0;font-variant-numeric:tabular-nums}
 .dv i{display:block;height:10px}
 .dv .l{display:flex;justify-content:flex-end;border-right:1px solid var(--line2)}
@@ -111,12 +121,12 @@ button.kat:hover{background:var(--page)}
 .papa:last-of-type{border-bottom:0}
 .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px 2px;border-radius:6px;background:var(--chip);color:var(--ink2);margin-left:6px;vertical-align:1px}
 .tag.ok{background:var(--pos-soft);color:var(--pos)}
-.acc{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;align-items:baseline;font-variant-numeric:tabular-nums}
+.acc{display:grid;grid-template-columns:1fr auto auto;gap:2px 0;margin:0 -6px;align-items:baseline;font-variant-numeric:tabular-nums}
 .acc .h{font-size:12px;color:var(--muted);text-align:right;font-weight:600}
 .acc .h:first-child{text-align:left}
 .acc span:not(.h){text-align:right;white-space:nowrap}
 .acc span.n{text-align:left;white-space:normal}
-.acc .sum{font-weight:600;color:var(--ink);border-top:1px solid var(--line);padding-top:6px}
+.acc .sum{font-weight:600;color:var(--ink);border-top:1px solid var(--line);padding-top:7px;margin-top:4px}
 .day{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:var(--muted);padding:12px 8px 4px;font-variant-numeric:tabular-nums}
 .row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:9px 8px;border-radius:8px;transition:background .15s var(--ease)}
 button.row:hover{background:var(--page)}
@@ -1112,6 +1122,19 @@ document.addEventListener('change', e => {
   if (e.target.id === 'f-datum') updNext();
   if (e.target.id === 'f-next') sheet.touched = true;
   if (e.target.id === 'tr-file' && e.target.files[0]) trImport(e.target.files[0]);
+});
+// Zeile unter der Maus markieren: alle Zellen derselben Rasterzeile
+let hlCell = null;
+document.addEventListener('mouseover', e => {
+  const cell = e.target.closest && e.target.closest('.yr-g > *, .acc > *');
+  if (cell === hlCell) return;
+  hlCell = cell;
+  document.querySelectorAll('.hl').forEach(x => x.classList.remove('hl', 'hl-a', 'hl-z'));
+  if (!cell || cell.classList.contains('h')) return;
+  const box = cell.parentElement, kids = [...box.children], cols = getComputedStyle(box).gridTemplateColumns.split(' ').length;
+  const r = Math.floor(kids.indexOf(cell) / cols) * cols, end = Math.min(r + cols, kids.length) - 1;
+  for (let k = r; k <= end; k++) kids[k].classList.add('hl');
+  kids[r].classList.add('hl-a'); kids[end].classList.add('hl-z');
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) closeSheet(); if (e.key === 'Enter' && e.target.id === 'k-q') { e.preventDefault(); e.target.blur(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet && Date.now() - S.lastSync > 60000) sync(); });
