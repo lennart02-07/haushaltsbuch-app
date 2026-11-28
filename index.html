@@ -16,7 +16,7 @@
 /* Design nach Projekt Odin (Huginn/Heimdall): helle Slate-Flächen, Akzent Blau, Koralle für Negatives */
 :root{--page:#F7F9FC;--surface:#FFFFFF;--chip:#F1F5F9;--line:#E2E8F0;--line2:#CBD5E1;--ink:#0D1117;--text:#1E293B;--ink2:#475569;--muted:#94A3B8;
  --accent:#2563EB;--accent-h:#1D4ED8;--accent-soft:#E6EDFB;--coral:#EF4861;--coral-soft:#FDE9EC;--bad:#D92D4A;--pos:#0E7490;--pos-soft:#E2F6FA;--amber:#B45309;--amber-soft:#FDF3DC;
- --s1:#2563EB;--s2:#EF4861;--s3:#06B6D4;--shadow:0 6px 24px rgba(15,23,42,.12);--shadow-s:0 1px 2px rgba(15,23,42,.08);--ease:cubic-bezier(.33,1,.68,1);
+ --s1:#2563EB;--s2:#EF4861;--s3:#06B6D4;--s4:#F59E0B;--shadow:0 6px 24px rgba(15,23,42,.12);--shadow-s:0 1px 2px rgba(15,23,42,.08);--ease:cubic-bezier(.33,1,.68,1);
  --ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;--display:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;color-scheme:light}
@@ -64,7 +64,9 @@ nav .add span,nav .lg{display:none}
 .neg,.kpi b.neg{color:var(--bad)}
 .pos,.kpi b.pos{color:var(--pos)}
 .sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
-.b1{background:var(--s1)}.b2{background:var(--s2)}.b3{background:var(--s3)}
+.b1{background:var(--s1)}.b2{background:var(--s2)}.b3{background:var(--s3)}.b4{background:var(--s4)}
+.bars i.stack{display:flex;flex-direction:column;border-radius:3px 3px 0 0;overflow:hidden;gap:1px}
+.bars i.stack i{width:100%;max-width:none;border-radius:0;display:block}
 .kat{display:block;width:100%;text-align:left;padding:7px 8px;margin:0 -8px;width:calc(100% + 16px);border-radius:8px;transition:background .15s var(--ease)}
 button.kat:hover{background:var(--page)}
 .kat-h{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-bottom:6px}
@@ -121,6 +123,7 @@ button.kat:hover{background:var(--page)}
 .papa:last-of-type{border-bottom:0}
 .tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px 2px;border-radius:6px;background:var(--chip);color:var(--ink2);margin-left:6px;vertical-align:1px}
 .tag.ok{background:var(--pos-soft);color:var(--pos)}
+.tag.sonder{background:var(--amber-soft);color:var(--amber);margin-left:0;font-size:11px;padding:0 6px 1px}
 .acc{display:grid;grid-template-columns:1fr auto auto;gap:2px 0;margin:0 -6px;align-items:baseline;font-variant-numeric:tabular-nums}
 .acc .h{font-size:12px;color:var(--muted);text-align:right;font-weight:600}
 .acc .h:first-child{text-align:left}
@@ -442,9 +445,14 @@ async function online(fn, ok) {
 }
 
 // ---------- Auswertung ----------
+// Sonderposten: Reisen, Autokauf, Jahres-KFZ-Versicherung, Einzelkäufe ab 400 € – bzw. Verkäufe ab 500 €; pro Buchung umschaltbar (b.sonder)
+const autoSonder = b => b.typ === 'ausgabe' ? (b.kategorie === 'Reisen' || ['Autokauf', 'KFZ'].includes(b.unter) || (b.betrag >= 400 && b.kategorie !== 'Wohnen'))
+  : b.typ === 'einnahme' ? (b.kategorie === 'Verkauf' && b.betrag >= 500) : false;
+const isSonder = b => b.typ !== 'sparen' && (b.sonder != null ? b.sonder : autoSonder(b));
 function sums(list) {
-  let ein = 0, aus = 0, spar = 0; const kat = {}, sub = {};
+  let ein = 0, aus = 0, spar = 0, sonA = 0, sonE = 0; const kat = {}, sub = {};
   for (const b of list) {
+    if (isSonder(b)) { if (b.typ === 'einnahme') sonE += b.betrag; else sonA += b.betrag; }
     if (b.typ === 'einnahme') ein += b.betrag;
     else if (b.typ === 'sparen') spar += b.betrag;
     else {
@@ -452,7 +460,7 @@ function sums(list) {
       const sk = sub[b.kategorie] || (sub[b.kategorie] = {}); sk[b.unter || ''] = (sk[b.unter || ''] || 0) + b.betrag;
     }
   }
-  return { ein, aus, spar, kat, sub };
+  return { ein, aus, spar, kat, sub, sonA, sonE, einL: ein - sonE, ausL: aus - sonA };
 }
 function nextDue(r) {
   const t = today(), s = new Date(r.start + 'T12:00');
@@ -498,26 +506,27 @@ function renderStatus() {
   $('#syncbtn').classList.toggle('spin', S.busy > 0);
 }
 const monthHtml = () => `<div class="month"><button class="ib" data-act="month" data-v="-1" aria-label="Vorheriger Monat">${ic('left')}</button><b>${ymLabel(S.ym)}</b><button class="ib" data-act="month" data-v="1" aria-label="Nächster Monat">${ic('right')}</button></div>`;
-const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${b.typ === 'sparen' ? (b.betrag < 0 ? 'Entnahme · ' : 'Sparen · ') : ''}${esc(katLabel(b))}${b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}${b.konto === 'tr' ? ' · über Trade Republic' : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
+const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${b.typ === 'sparen' ? (b.betrag < 0 ? 'Entnahme · ' : 'Sparen · ') : ''}${esc(katLabel(b))}${b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}${b.konto === 'tr' ? ' · über Trade Republic' : ''}${isSonder(b) ? ` · <span class="tag sonder">Sonder</span>` : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
 
 function vDash() {
-  const list = mlist(S.ym), s = sums(list), saldo = s.ein - s.aus - s.spar;
+  const list = mlist(S.ym), s = sums(list), saldo = s.ein - s.aus - s.spar, lfd = s.einL - s.ausL;
   const kats = Object.entries(s.kat).sort((a, b) => b[1] - a[1]);
   const now = ymOf(today()), tr = Array.from({ length: 12 }, (_, i) => { const ym = ymAdd(now, i - 11); return Object.assign({ ym }, sums(mlist(ym))); });
-  const tmax = Math.max(1, ...tr.map(t => Math.max(t.ein, t.aus, t.spar))), h = v => (v / tmax * 100).toFixed(1) + '%';
+  const tmax = Math.max(1, ...tr.map(t => Math.max(t.einL, t.aus, t.spar))), h = v => (v / tmax * 100).toFixed(1) + '%';
   return `${monthHtml()}
 <div class="kpis">
- <div class="kpi big"><small>Übrig</small><b class="${saldo < 0 ? 'neg' : ''}">${eur(saldo)}</b></div>
- <div class="kpi"><small><i class="sw b1"></i>Einnahmen</small><b>${eur(s.ein)}</b></div>
- <div class="kpi"><small><i class="sw b2"></i>Ausgaben</small><b>${eur(s.aus)}</b></div>
- <div class="kpi full"><small><i class="sw b3"></i>Gespart</small><b>${eur(s.spar)}</b>${s.ein > 0 ? `<em>Sparquote ${Math.round(s.spar / s.ein * 100)} %</em>` : ''}</div>
+ <div class="kpi big"><small>Laufend übrig <span class="hint" style="padding:0">· Gehalt minus laufende Kosten</span></small><b class="${lfd < 0 ? 'neg' : 'pos'}">${signEur(lfd)}</b></div>
+ <div class="kpi"><small><i class="sw b1"></i>Einnahmen laufend</small><b>${eur(s.einL)}</b></div>
+ <div class="kpi"><small><i class="sw b2"></i>Ausgaben laufend</small><b>${eur(s.ausL)}</b></div>
+ <div class="kpi"><small><i class="sw b3"></i>Gespart</small><b>${eur(s.spar)}</b>${s.einL > 0 ? `<em>Sparquote ${Math.round(s.spar / s.einL * 100)} %</em>` : ''}</div>
+ <div class="kpi full"><small><i class="sw b4"></i>Sonderausgaben${s.sonE ? ' / -einnahmen' : ''}</small><b>${eur(s.sonA)}</b>${s.sonE ? `<em>+${eur(s.sonE)} Sondereinnahmen</em>` : ''}<em>Insgesamt übrig: <span class="${saldo < 0 ? 'neg' : ''}">${eur(saldo)}</span></em></div>
 </div>
 <div class="grid">
 <section class="card"><h2>Ausgaben nach Kategorie</h2>${kats.length ? kats.map(([k, v]) => katBar(k, v, s, kats[0][1])).join('') : '<p class="empty">Noch keine Ausgaben in diesem Monat.</p>'}</section>
 <section class="card"><h2>Letzte 12 Monate</h2>
- <div class="trend"><span class="max">${eur(tmax).replace(/,\d\d/, '')}</span>${tr.map(t => `<button class="col${t.ym === S.ym ? ' sel' : ''}" data-act="ym" data-v="${t.ym}" title="${ymLabel(t.ym)}: Einnahmen ${eur(t.ein)}, Ausgaben ${eur(t.aus)}, gespart ${eur(t.spar)}" aria-label="${ymLabel(t.ym)}: Einnahmen ${eur(t.ein)}, Ausgaben ${eur(t.aus)}, gespart ${eur(t.spar)}"><span class="bars"><i class="b1" style="height:${h(t.ein)}"></i><i class="b2" style="height:${h(t.aus)}"></i><i class="b3" style="height:${h(Math.max(0, t.spar))}"></i></span></button>`).join('')}</div>
+ <div class="trend"><span class="max">${eur(tmax).replace(/,\d\d/, '')}</span>${tr.map(t => `<button class="col${t.ym === S.ym ? ' sel' : ''}" data-act="ym" data-v="${t.ym}" title="${ymLabel(t.ym)}: Einnahmen ${eur(t.einL)}, laufende Ausgaben ${eur(t.ausL)}, Sonderausgaben ${eur(t.sonA)}, gespart ${eur(t.spar)}" aria-label="${ymLabel(t.ym)}: Einnahmen ${eur(t.einL)}, laufende Ausgaben ${eur(t.ausL)}, Sonderausgaben ${eur(t.sonA)}, gespart ${eur(t.spar)}"><span class="bars"><i class="b1" style="height:${h(t.einL)}"></i><i class="stack" style="height:${h(t.aus)}"><i class="b4" style="height:${t.aus ? (t.sonA / t.aus * 100).toFixed(1) : 0}%"></i><i class="b2" style="flex:1"></i></i><i class="b3" style="height:${h(Math.max(0, t.spar))}"></i></span></button>`).join('')}</div>
  <div class="lbls">${tr.map(t => `<span class="${t.ym === S.ym ? 'sel' : ''}">${MON[+t.ym.slice(5) - 1]}</span>`).join('')}</div>
- <div class="legend"><span><i class="sw b1"></i>Einnahmen</span><span><i class="sw b2"></i>Ausgaben</span><span><i class="sw b3"></i>Gespart</span></div>
+ <div class="legend"><span><i class="sw b1"></i>Einnahmen laufend</span><span><i class="sw b2"></i>Ausgaben laufend</span><span><i class="sw b4"></i>Sonderausgaben</span><span><i class="sw b3"></i>Gespart</span></div>
 </section>
 </div>
 <section class="card"><h2>Letzte Buchungen</h2>${list.length ? sorted(list).slice(0, 8).map(b => rowHtml(b, true)).join('') + '<button class="link" data-act="view" data-v="list">Alle Buchungen</button>' : '<p class="empty">Noch keine Buchungen in diesem Monat. Über „+“ legst du die erste an.</p>'}</section>`;
@@ -925,7 +934,7 @@ function pickHtml() {
   if (sheet.auto && sheet.kat) h += `<p class="hint">Vorschlag anhand deiner Eingabe – antippen zum Ändern.</p>`;
   return h;
 }
-const repick = () => { $('#f-kat').innerHTML = pickHtml(); if (sheet.kind === 'b') updNext(); };
+const repick = () => { $('#f-kat').innerHTML = pickHtml(); if (sheet.kind === 'b') { updNext(); updSonder(); } };
 function applySuggest() {
   if (sheet.katTouched) return;
   const el = $(sheet.kind === 'b' ? '#f-notiz' : '#d-name'), sg = el ? suggest(sheet.typ, el.value) : null;
@@ -941,10 +950,13 @@ function openB(o) {
 <label for="f-notiz">Wofür? (optional)</label><input type="text" id="f-notiz" maxlength="80" placeholder="z. B. Edeka, Friseur, Tanken" value="${esc(b.notiz || '')}" autocomplete="off">
 ${pickBox()}
 <label for="f-datum">Datum</label><input type="date" id="f-datum" value="${esc(b.datum)}" required>
+<label class="check" id="f-sonder-w"><input type="checkbox" id="f-sonder"> <span id="f-sonder-l">Sonderausgabe (zählt nicht zu den laufenden Kosten)</span></label>
 <label class="check"><input type="checkbox" id="f-next"${o && o.monat && o.monat !== ymOf(o.datum) ? ' checked' : ''}> <span id="f-nextl"></span></label>
 <p class="hint">Gehalt am Monatsende und das Sparen danach gehören zum Folgemonat. Wird automatisch vorgeschlagen.</p>
 <div class="acts">${o ? '<button type="button" class="btn del" data-act="delB">Löschen</button>' : ''}<button type="button" class="btn" data-act="close">Abbrechen</button><button class="btn pri">Speichern</button></div></form>`);
-  updNext();
+  if (o && o.sonder != null) { sheet.sonderTouched = true; $('#f-sonder').checked = o.sonder; }
+  else if (o) $('#f-sonder').checked = autoSonder(o);
+  updSonder(); updNext();
   if (!o) $('#f-betrag').focus();
 }
 // Gehalt ab dem 15. und Sparen nach dem Gehaltseingang zählen für den Folgemonat
@@ -953,6 +965,12 @@ function autoNext(typ, kat, datum) {
   if (typ !== 'sparen') return false;
   const m = ymOf(datum), self = sheet.orig ? sheet.orig.id : '';
   return [m, ymAdd(m, 1)].some(y => mlist(y).some(x => x.typ === 'einnahme' && x.kategorie === 'Gehalt' && ymOf(x.datum) === m && bm(x) !== m && x.datum <= datum && x.id !== self));
+}
+function updSonder() {
+  const w = $('#f-sonder-w'); if (!w) return;
+  w.hidden = sheet.typ === 'sparen';
+  $('#f-sonder-l').textContent = sheet.typ === 'einnahme' ? 'Sondereinnahme (z. B. Verkauf, zählt nicht zu den laufenden Einnahmen)' : 'Sonderausgabe (Reise, große Anschaffung – zählt nicht zu den laufenden Kosten)';
+  if (!sheet.sonderTouched) $('#f-sonder').checked = autoSonder({ typ: sheet.typ, kategorie: sheet.kat, unter: sheet.unter, betrag: parseAmt($('#f-betrag').value) || 0 });
 }
 function updNext() {
   const d = $('#f-datum').value, cb = $('#f-next');
@@ -981,6 +999,7 @@ const FORM = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return toast('Bitte ein Datum wählen');
     const b = { id: o ? o.id : uid(), datum, typ: sheet.typ, betrag, kategorie: sheet.kat, notiz: $('#f-notiz').value.trim() };
     if (sheet.unter) b.unter = sheet.unter;
+    if (sheet.typ !== 'sparen') { const sv = $('#f-sonder').checked; if (sheet.sonderTouched || (o && o.sonder != null)) { if (sv !== autoSonder(b)) b.sonder = sv; } }
     if ($('#f-next').checked) b.monat = ymAdd(ymOf(datum), 1);
     if (o && o.dauer) b.dauer = o.dauer;
     if (o && o.konto) b.konto = o.konto;
@@ -1115,12 +1134,14 @@ document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'q') { F.q = e.target.value; $('#rows').innerHTML = listRows(); }
   if (id === 'k-q') { sheet.q = e.target.value; repick(); }
+  if (id === 'f-betrag' && sheet) updSonder();
   if ((id === 'f-notiz' || id === 'd-name') && sheet && !sheet.katTouched) { applySuggest(); repick(); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'fk') { F.kat = e.target.value; $('#rows').innerHTML = listRows(); }
   if (e.target.id === 'f-datum') updNext();
   if (e.target.id === 'f-next') sheet.touched = true;
+  if (e.target.id === 'f-sonder') sheet.sonderTouched = true;
   if (e.target.id === 'tr-file' && e.target.files[0]) trImport(e.target.files[0]);
 });
 // Zeile unter der Maus markieren: alle Zellen derselben Rasterzeile
