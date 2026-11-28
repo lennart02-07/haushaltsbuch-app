@@ -57,7 +57,7 @@ nav .add span,nav .lg{display:none}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
 .kpi.big,.kpi.full{grid-column:1/-1}
-.kpi em{font-style:normal;font-size:12.5px;color:var(--ink2);margin-left:8px;font-weight:400}
+.kpi em{display:block;font-style:normal;font-size:12.5px;color:var(--ink2);margin-top:2px;font-weight:400}
 .kpi small{display:block;color:var(--ink2);font-size:12.5px;margin-bottom:2px}
 .kpi b{font:600 21px/1.25 var(--display);color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .kpi.big b{font-size:30px;letter-spacing:-.01em}
@@ -142,7 +142,23 @@ button.row:hover{background:var(--page)}
 .link{color:var(--accent);font-size:13.5px;padding:10px 0 0;font-weight:600}
 .link:hover{color:var(--accent-h)}
 .tools{display:flex;gap:8px;margin-bottom:12px}
-.tools select{flex:0 1 44%}
+.tools{flex-wrap:wrap}.tools input{flex:1 1 200px}.tools select{flex:1 1 130px}
+.scope{margin:-8px 0 12px;text-align:center;font-size:12.5px;color:var(--muted)}
+button.kpi{display:block;width:100%;text-align:left;cursor:pointer;transition:border-color .15s var(--ease),background .15s var(--ease)}
+button.kpi:hover{border-color:var(--accent);background:var(--accent-soft)}
+button.kpi:active{transform:scale(.985)}
+button.kpi small::after{content:'›';float:right;color:var(--muted);font-size:16px;line-height:1;margin-left:6px}
+.ko{font-weight:600}.ko.tr{color:var(--accent-h)}
+.flows{display:grid;gap:10px}
+.flow{background:var(--page);border-radius:8px;padding:10px 12px 8px}
+.flow-h{display:flex;justify-content:space-between;font-weight:600;color:var(--ink);font-size:14px;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.wzw summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}
+.wzw summary::-webkit-details-marker{display:none}
+.wzw summary h2{margin:0}.wzw .chev{color:var(--muted);transition:transform .15s var(--ease)}.wzw[open] .chev{transform:rotate(90deg)}
+.wzw dl{margin-top:6px;font-size:13.5px}.wzw dt{font-weight:600;color:var(--ink);margin-top:10px}.wzw dd{color:var(--ink2);margin:2px 0 0}
+.det-sum{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+.det-sum b{font:600 20px var(--display);color:var(--ink);font-variant-numeric:tabular-nums}.det-sum b.neg{color:var(--bad)}
+.det{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:4px;margin-bottom:12px}
 label{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin:14px 0 6px}
 input[type=text],input[type=date],input[type=password],input[type=search],select{width:100%;min-width:0;padding:9px 11px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:16px;min-height:42px;outline:none;transition:border-color .12s var(--ease),box-shadow .12s var(--ease)}
 input::placeholder{color:var(--muted)}
@@ -220,6 +236,7 @@ details summary{list-style:none}details summary::-webkit-details-marker{display:
  nav .sm{display:none}
  .kpis{grid-template-columns:1.2fr 1fr 1fr 1fr}
  .kpis.duo{grid-template-columns:1fr 1fr 1fr}
+ .flows{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
  .kpi.big,.kpi.full{grid-column:auto}
  .kpi em{display:block;margin:0}
  .kpi b,.kpi.big b{font-size:26px}
@@ -248,7 +265,7 @@ const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Ok
 const ICON = {
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', plus: 'M12 5v14M5 12h14',
   repeat: 'M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3', set: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
-  sync: 'M21 12a9 9 0 11-3-6.7M21 3v6h-6', trend: 'M3 17l6-6 4 4 8-8M14 7h7v7', tr: 'M3 7h18v13H3zM16 13.5h2M6 7l2-4h8l2 4', left: 'M15 18l-6-6 6-6', right: 'M9 18l6-6-6-6' };
+  sync: 'M21 12a9 9 0 11-3-6.7M21 3v6h-6', trend: 'M3 17l6-6 4 4 8-8M14 7h7v7', tr: 'M3 7h18v13H3zM16 13.5h2M6 7l2-4h8l2 4', left: 'M15 18l-6-6 6-6', home: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6', bank: 'M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3z', right: 'M9 18l6-6-6-6' };
 
 // ---------- Helfer ----------
 const $ = s => document.querySelector(s);
@@ -284,9 +301,9 @@ const S = {
   months: LS.get('months', {}),   // 'JJJJ-MM' -> { sha, list }
   index: LS.get('index', {}),     // 'JJJJ-MM' -> sha auf GitHub
   dauer: LS.get('dauer', []), queue: LS.get('queue', []), tr: LS.get('tr', null),
-  view: 'dash', ym: ymOf(today()), busy: 0, err: '', lastSync: 0
+  view: 'all', ym: ymOf(today()), busy: 0, err: '', lastSync: 0
 };
-const F = { q: '', kat: '', open: '', psel: null };
+const F = { q: '', kat: '', konto: '', open: '', psel: null };
 let sheet = null;
 const saveCache = () => { LS.set('months', S.months); LS.set('index', S.index); };
 const kats = t => S.cfg.kategorien[t] || DEF_CFG.kategorien[t] || [];
@@ -482,21 +499,21 @@ function render() {
   const app = $('#app');
   if (!S.token) { app.innerHTML = setupHtml(); return; }
   if (!$('#view')) app.innerHTML = `
-<header>${LOGO}<h1>Haushaltsbuch</h1><button class="ib" id="syncbtn" data-act="sync" title="Aktualisieren" aria-label="Aktualisieren">${ic('sync')}</button></header>
+<header>${LOGO}<h1>Haushaltsbuch</h1><button class="ib" id="listbtn" data-act="list" title="Alle Buchungen" aria-label="Alle Buchungen">${ic('list')}</button><button class="ib" id="syncbtn" data-act="sync" title="Aktualisieren" aria-label="Aktualisieren">${ic('sync')}</button></header>
 <div id="status" role="status"></div>
 <nav>
- <button data-act="view" data-v="dash">${ic('chart')}<span>Übersicht</span></button>
- <button data-act="view" data-v="list">${ic('list')}<span>Buchungen</span></button>
+ <button data-act="view" data-v="all">${ic('home')}<span>Übersicht</span></button>
+ <button data-act="view" data-v="dash">${ic('bank')}<span>Sparkasse</span></button>
  <button class="add" data-act="new" aria-label="Neue Buchung">${ic('plus')}<span>Neue Buchung</span></button>
- <button data-act="view" data-v="dauer">${ic('trend')}<span class="sm">Planung</span><span class="lg">Planung</span></button>
  <button data-act="view" data-v="tr">${ic('tr')}<span class="sm">TR</span><span class="lg">Trade Republic</span></button>
+ <button data-act="view" data-v="dauer">${ic('trend')}<span>Planung</span></button>
  <button data-act="view" data-v="set">${ic('set')}<span class="sm">Mehr</span><span class="lg">Einstellungen</span></button>
 </nav>
 <main id="view"></main>`;
   const v = $('#view');
-  v.innerHTML = ({ dash: vDash, list: vList, dauer: vPlan, tr: vTR, set: vSet })[S.view]();
+  v.innerHTML = ({ all: vAll, dash: vDash, list: vList, dauer: vPlan, tr: vTR, set: vSet })[S.view]();
   if (render.last !== S.view + S.ym) { render.last = S.view + S.ym; v.classList.remove('fin'); void v.offsetWidth; v.classList.add('fin'); clearTimeout(render.t); render.t = setTimeout(() => v.classList.remove('fin'), 260); }
-  document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
+  document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.view)); $('#listbtn').classList.toggle('on', S.view === 'list');
   renderStatus();
 }
 function renderStatus() {
@@ -505,36 +522,40 @@ function renderStatus() {
   el.textContent = S.err ? S.err + (q ? ` · ${q} ${q === 1 ? 'Änderung wartet' : 'Änderungen warten'} auf Übertragung` : '') : '';
   $('#syncbtn').classList.toggle('spin', S.busy > 0);
 }
-const monthHtml = () => `<div class="month"><button class="ib" data-act="month" data-v="-1" aria-label="Vorheriger Monat">${ic('left')}</button><b>${ymLabel(S.ym)}</b><button class="ib" data-act="month" data-v="1" aria-label="Nächster Monat">${ic('right')}</button></div>`;
-const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${b.typ === 'sparen' ? (b.betrag < 0 ? 'Entnahme · ' : 'Sparen · ') : ''}${esc(katLabel(b))}${b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}${b.konto === 'tr' ? ' · über Trade Republic' : ''}${isSonder(b) ? ` · <span class="tag sonder">Sonder</span>` : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
+const monthHtml = sub => `<div class="month"><button class="ib" data-act="month" data-v="-1" aria-label="Vorheriger Monat">${ic('left')}</button><b>${ymLabel(S.ym)}</b><button class="ib" data-act="month" data-v="1" aria-label="Nächster Monat">${ic('right')}</button></div>${sub ? `<p class="scope">${sub}</p>` : ''}`;
+// Konto/Quelle einer Buchung: Girokonto, Trade Republic oder Umbuchung Giro ⇄ Spartopf
+const inScope = (b, sc) => !sc || sc === 'all' || (sc === 'tr' ? b.konto === 'tr' : !b.konto);
+const kontoHtml = b => b.typ === 'sparen' ? `<span class="ko">${b.betrag < 0 ? esc(b.kategorie) + ' → Giro' : 'Giro → ' + esc(b.kategorie)}</span>${b.unter ? ' · ' + esc(b.unter) : ''}`
+  : `<span class="ko${b.konto === 'tr' ? ' tr' : ''}">${b.konto === 'tr' ? 'Trade Republic' : 'Giro'}</span> · ${esc(katLabel(b))}`;
+const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${kontoHtml(b)}${b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}${isSonder(b) ? ` · <span class="tag sonder">Sonder</span>` : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
 
 function vDash() {
-  const list = mlist(S.ym), s = sums(list), saldo = s.ein - s.aus - s.spar, lfd = s.einL - s.ausL;
+  const list = mlist(S.ym).filter(b => !b.konto), s = sums(list), saldo = s.ein - s.aus - s.spar, lfd = s.einL - s.ausL;
   const kats = Object.entries(s.kat).sort((a, b) => b[1] - a[1]);
-  const now = ymOf(today()), tr = Array.from({ length: 12 }, (_, i) => { const ym = ymAdd(now, i - 11); return Object.assign({ ym }, sums(mlist(ym))); });
+  const now = ymOf(today()), tr = Array.from({ length: 12 }, (_, i) => { const ym = ymAdd(now, i - 11); return Object.assign({ ym }, sums(mlist(ym).filter(b => !b.konto))); });
   const tmax = Math.max(1, ...tr.map(t => Math.max(t.einL, t.aus, t.spar))), h = v => (v / tmax * 100).toFixed(1) + '%';
-  return `${monthHtml()}
+  return `${monthHtml('Sparkasse · Girokonto, Tagesgeld &amp; Spartöpfe')}
 <div class="kpis">
- <div class="kpi big"><small>Laufend übrig <span class="hint" style="padding:0">· Gehalt minus laufende Kosten</span></small><b class="${lfd < 0 ? 'neg' : 'pos'}">${signEur(lfd)}</b></div>
- <div class="kpi"><small><i class="sw b1"></i>Einnahmen laufend</small><b>${eur(s.einL)}</b></div>
- <div class="kpi"><small><i class="sw b2"></i>Ausgaben laufend</small><b>${eur(s.ausL)}</b></div>
- <div class="kpi"><small><i class="sw b3"></i>Gespart</small><b>${eur(s.spar)}</b>${s.einL > 0 ? `<em>Sparquote ${Math.round(s.spar / s.einL * 100)} %</em>` : ''}</div>
- <div class="kpi full"><small><i class="sw b4"></i>Sonderausgaben${s.sonE ? ' / -einnahmen' : ''}</small><b>${eur(s.sonA)}</b>${s.sonE ? `<em>+${eur(s.sonE)} Sondereinnahmen</em>` : ''}<em>Insgesamt übrig: <span class="${saldo < 0 ? 'neg' : ''}">${eur(saldo)}</span></em></div>
+ <button class="kpi big" data-act="detail" data-v="lfd" data-s="spk"><small>Laufend übrig <span class="hint" style="padding:0">· Gehalt minus laufende Kosten</span></small><b class="${lfd < 0 ? 'neg' : 'pos'}">${signEur(lfd)}</b></button>
+ <button class="kpi" data-act="detail" data-v="lfdE" data-s="spk"><small><i class="sw b1"></i>Einnahmen laufend</small><b>${eur(s.einL)}</b></button>
+ <button class="kpi" data-act="detail" data-v="lfdA" data-s="spk"><small><i class="sw b2"></i>Ausgaben laufend</small><b>${eur(s.ausL)}</b></button>
+ <button class="kpi" data-act="detail" data-v="spar" data-s="spk"><small><i class="sw b3"></i>Gespart</small><b>${eur(s.spar)}</b>${s.einL > 0 ? `<em>Sparquote ${Math.round(s.spar / s.einL * 100)} %</em>` : ''}</button>
+ <button class="kpi full" data-act="detail" data-v="son" data-s="spk"><small><i class="sw b4"></i>Sonderausgaben${s.sonE ? ' / -einnahmen' : ''}</small><b>${eur(s.sonA)}</b>${s.sonE ? `<em>+${eur(s.sonE)} Sondereinnahmen</em>` : ''}<em>Insgesamt übrig: <span class="${saldo < 0 ? 'neg' : ''}">${eur(saldo)}</span></em></button>
 </div>
 <div class="grid">
-<section class="card"><h2>Ausgaben nach Kategorie</h2>${kats.length ? kats.map(([k, v]) => katBar(k, v, s, kats[0][1])).join('') : '<p class="empty">Noch keine Ausgaben in diesem Monat.</p>'}</section>
+<section class="card"><h2>Ausgaben nach Kategorie</h2>${kats.length ? kats.map(([k, v]) => katBar(k, v, s, kats[0][1], 'spk')).join('') : '<p class="empty">Noch keine Ausgaben in diesem Monat.</p>'}</section>
 <section class="card"><h2>Letzte 12 Monate</h2>
  <div class="trend"><span class="max">${eur(tmax).replace(/,\d\d/, '')}</span>${tr.map(t => `<button class="col${t.ym === S.ym ? ' sel' : ''}" data-act="ym" data-v="${t.ym}" title="${ymLabel(t.ym)}: Einnahmen ${eur(t.einL)}, laufende Ausgaben ${eur(t.ausL)}, Sonderausgaben ${eur(t.sonA)}, gespart ${eur(t.spar)}" aria-label="${ymLabel(t.ym)}: Einnahmen ${eur(t.einL)}, laufende Ausgaben ${eur(t.ausL)}, Sonderausgaben ${eur(t.sonA)}, gespart ${eur(t.spar)}"><span class="bars"><i class="b1" style="height:${h(t.einL)}"></i><i class="stack" style="height:${h(t.aus)}"><i class="b4" style="height:${t.aus ? (t.sonA / t.aus * 100).toFixed(1) : 0}%"></i><i class="b2" style="flex:1"></i></i><i class="b3" style="height:${h(Math.max(0, t.spar))}"></i></span></button>`).join('')}</div>
  <div class="lbls">${tr.map(t => `<span class="${t.ym === S.ym ? 'sel' : ''}">${MON[+t.ym.slice(5) - 1]}</span>`).join('')}</div>
  <div class="legend"><span><i class="sw b1"></i>Einnahmen laufend</span><span><i class="sw b2"></i>Ausgaben laufend</span><span><i class="sw b4"></i>Sonderausgaben</span><span><i class="sw b3"></i>Gespart</span></div>
 </section>
 </div>
-<section class="card"><h2>Letzte Buchungen</h2>${list.length ? sorted(list).slice(0, 8).map(b => rowHtml(b, true)).join('') + '<button class="link" data-act="view" data-v="list">Alle Buchungen</button>' : '<p class="empty">Noch keine Buchungen in diesem Monat. Über „+“ legst du die erste an.</p>'}</section>`;
+<section class="card"><h2>Letzte Buchungen</h2>${list.length ? sorted(list).slice(0, 8).map(b => rowHtml(b, true)).join('') + '<button class="link" data-act="list" data-s="spk">Alle Sparkasse-Buchungen</button>' : '<p class="empty">Noch keine Buchungen in diesem Monat. Über „+“ legst du die erste an.</p>'}</section>`;
 }
-function katBar(k, v, s, max) {
+function katBar(k, v, s, max, sc) {
   const open = F.open === k, subs = Object.entries(s.sub[k] || {}).sort((a, b) => b[1] - a[1]);
   let h = `<button class="kat" data-act="kopen" data-v="${esc(k)}" aria-expanded="${open}"><span class="kat-h"><span>${esc(k)} <small class="chev">${open ? '▾' : '▸'}</small></span><span>${eur(v)} · ${Math.round(v / s.aus * 100)} %</span></span><span class="track"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>`;
-  if (open) h += `<div class="kat-open">${subs.length > 1 || (subs[0] && subs[0][0]) ? subs.map(([u, x]) => `<button class="kat kat-sub" data-act="katf" data-v="${esc(k + SEP + u)}"><span class="kat-h"><span>${esc(u || 'Ohne Unterkategorie')}</span><span>${eur(x)}</span></span><span class="track"><i style="width:${(x / v * 100).toFixed(1)}%"></i></span></button>`).join('') : ''}<button class="link" data-act="katf" data-v="${esc(k)}">Buchungen anzeigen</button></div>`;
+  if (open) h += `<div class="kat-open">${subs.length > 1 || (subs[0] && subs[0][0]) ? subs.map(([u, x]) => `<button class="kat kat-sub" data-act="katf" data-s="${sc || ''}" data-v="${esc(k + SEP + u)}"><span class="kat-h"><span>${esc(u || 'Ohne Unterkategorie')}</span><span>${eur(x)}</span></span><span class="track"><i style="width:${(x / v * 100).toFixed(1)}%"></i></span></button>`).join('') : ''}<button class="link" data-act="katf" data-s="${sc || ''}" data-v="${esc(k)}">Buchungen anzeigen</button></div>`;
   return h;
 }
 function vList() {
@@ -543,13 +564,13 @@ function vList() {
   const opts = Object.keys(g).sort((a, b) => a.localeCompare(b, 'de')).flatMap(o => [[o, o], ...[...g[o]].sort((a, b) => a.localeCompare(b, 'de')).map(u => [o + SEP + u, '\u00a0\u00a0' + o + SEP + u])]);
   if (F.kat && !opts.some(x => x[0] === F.kat)) opts.push([F.kat, F.kat.endsWith(SEP) ? F.kat + 'ohne Unterkategorie' : F.kat]);
   return `${monthHtml()}
-<div class="tools"><input type="text" id="q" placeholder="Suchen …" value="${esc(F.q)}" aria-label="Buchungen durchsuchen"><select id="fk" aria-label="Nach Kategorie filtern"><option value="">Alle Kategorien</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === F.kat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+<div class="tools"><input type="text" id="q" placeholder="Suchen …" value="${esc(F.q)}" aria-label="Buchungen durchsuchen"><select id="fk" aria-label="Nach Kategorie filtern"><option value="">Alle Kategorien</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === F.kat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><select id="fkonto" aria-label="Nach Konto filtern">${[['', 'Alle Konten'], ['spk', 'Sparkasse'], ['tr', 'Trade Republic']].map(([v, l]) => `<option value="${v}"${v === F.konto ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
 <section class="card" id="rows">${listRows()}</section>`;
 }
 function listRows() {
   const q = F.q.trim().toLowerCase();
   const i = F.kat.indexOf(SEP), fo = i < 0 ? F.kat : F.kat.slice(0, i), fu = i < 0 ? null : F.kat.slice(i + SEP.length);
-  const l = sorted(mlist(S.ym)).filter(b => (!F.kat || (b.kategorie === fo && (fu === null || (b.unter || '') === fu))) && (!q || ((b.notiz || '') + ' ' + katLabel(b)).toLowerCase().includes(q)));
+  const l = sorted(mlist(S.ym)).filter(b => inScope(b, F.konto) && (!F.kat || (b.kategorie === fo && (fu === null || (b.unter || '') === fu))) && (!q || ((b.notiz || '') + ' ' + katLabel(b)).toLowerCase().includes(q)));
   if (!l.length) return '<p class="empty">Keine Buchungen.</p>';
   const dsum = {}; let out = '', day = '';
   l.forEach(b => { if (b.typ !== 'sparen') dsum[b.datum] = (dsum[b.datum] || 0) + (b.typ === 'einnahme' ? b.betrag : -b.betrag); });
@@ -559,12 +580,103 @@ function listRows() {
   }
   return out;
 }
+// ---------- Übersicht über alle Konten ----------
+let trMemo = { src: undefined, v: null };
+const trS = () => { if (trMemo.src !== S.tr) trMemo = { src: S.tr, v: trStats() }; return trMemo.v; };
+// Trade Republic in einem Monat (echtes Datum): Umbuchungen, Papa, Karte, realisierte Gewinne, Zinsen
+function trMonth(ym) {
+  const o = { ein: 0, aus: 0, papa: 0, ausgabe: 0, zins: 0, sonst: 0, gains: 0, kap: 0, kapItems: [], papaItems: [] };
+  if (!S.tr) return o;
+  const st = trS();
+  for (const g of st.gains) if (ymOf(g.d) === ym) { o.gains += g.g; o.kapItems.push({ d: g.d, n: g.k, s: g.k === 'Steuererstattungen' ? 'Steuererstattung' : 'Trading, realisiert', v: g.g }); }
+  for (const r of st.rows) {
+    if (ymOf(r.d) !== ym) continue;
+    const k = trKind(r), v = trAmt(r);
+    if (k === 'zins') { o.zins += v; o.kapItems.push({ d: r.d, n: r.ty === 'DIVIDEND' ? r.n || 'Dividende' : 'Zinsen', s: r.ty === 'DIVIDEND' ? 'Dividende' : 'Zinsen', v }); }
+    else if (k === 'papa') { o.papa += v; o.papaItems.push({ d: r.d, n: v >= 0 ? 'Von Papa' : 'An Papa', s: 'Fremdgeld', v }); }
+    else if (k in o && k !== 'trade') o[k] += v;
+  }
+  o.kap = o.gains + o.zins;
+  return o;
+}
+const kpiTile = (kind, sc, cls, inner) => `<button class="kpi${cls ? ' ' + cls : ''}" data-act="detail" data-v="${kind}" data-s="${sc}">${inner}</button>`;
+function flowsHtml(ym) {
+  const giro = mlist(ym).filter(b => !b.konto), t = trMonth(ym), K = S.cfg.konten || {}, out = [];
+  const line = (l, v) => Math.abs(v) >= 0.005 ? `<span>${l}</span><span class="${v < 0 ? 'neg' : 'pos'}">${signEur(v)}</span>` : '';
+  const sum = f => giro.filter(f).reduce((s, b) => s + b.betrag, 0);
+  const ein = sum(b => b.typ === 'einnahme'), aus = sum(b => b.typ === 'ausgabe');
+  let g = line('Einnahmen', ein) + line('Ausgaben', -aus), gn = ein - aus;
+  const pots = [];
+  for (const k of [...new Set(giro.filter(b => b.typ === 'sparen').map(b => b.kategorie))]) {
+    const dep = sum(b => b.typ === 'sparen' && b.kategorie === k && b.betrag > 0), wd = -sum(b => b.typ === 'sparen' && b.kategorie === k && b.betrag < 0);
+    g += line('→ ' + esc(k), -dep) + line('← ' + esc(k), wd); gn += wd - dep;
+    pots.push([k + (K[k] ? '' : ' (Spartopf)'), line('← Girokonto', dep) + line('→ Girokonto', -wd), dep - wd]);
+  }
+  out.push(['Girokonto', g, gn], ...pots);
+  if (S.tr) out.push(['Trade Republic', line('← deine Konten', t.ein) + line('→ deine Konten', t.aus) + line('Papa (Fremdgeld)', t.papa) + line('Kartenzahlungen', t.ausgabe)
+    + line('Trading-Ergebnis', t.gains) + line('Zinsen &amp; Dividenden', t.zins) + line('Sonstiges', t.sonst), t.ein + t.aus + t.papa + t.ausgabe + t.gains + t.zins + t.sonst]);
+  return out.map(([n, h, net]) => `<div class="flow"><div class="flow-h"><span>${esc(n)}</span><span class="${net < 0 ? 'neg' : net > 0 ? 'pos' : ''}">${h ? signEur(net) : ''}</span></div>${h ? `<div class="yr-g">${h}</div>` : '<p class="hint">Keine Bewegungen.</p>'}</div>`).join('');
+}
+const wzwHtml = () => `<details class="card wzw"><summary><h2>Was zählt wo?</h2><span class="chev">▸</span></summary><dl>
+<dt>Einnahmen</dt><dd>Gehalt, Verkäufe &amp; Co. auf dem Girokonto. Gehalt vom Monatsende zählt für den Folgemonat.</dd>
+<dt>Ausgaben</dt><dd>Alles, was du bezahlst – vom Girokonto und mit der Trade-Republic-Karte. Große Einzelposten (Reisen, Auto, ab 400 €) laufen zusätzlich als Sonderposten, damit „laufend“ deinen normalen Monat zeigt.</dd>
+<dt>Gespart</dt><dd>Was du aufs Tagesgeld oder in einen Spartopf legst, minus Entnahmen. Reines Umparken zwischen deinen Konten zählt nicht.</dd>
+<dt>Kapitalerträge</dt><dd>Realisierte Trading-Gewinne und -Verluste sowie Zinsen auf Trade Republic. Sie gehören dir, auch wenn du mit Papas Geld handelst.</dd>
+<dt>Fremdgeld</dt><dd>Papas Geld auf Trade Republic. Es ist keine Einnahme und wird im Vermögen abgezogen.</dd>
+<dt>Unterm Strich</dt><dd>Einnahmen + Kapitalerträge − Ausgaben: um so viel ist dein Vermögen im Monat gewachsen, egal ob gespart oder auf dem Girokonto geblieben.</dd>
+<dt>Nicht gezählt</dt><dd>Überweisungen zwischen Girokonto, Tagesgeld und Trade Republic (nur im Geldfluss) und Wertpapierkäufe – das Geld bleibt ja deins.</dd>
+</dl></details>`;
+function vAll() {
+  const list = mlist(S.ym), s = sums(list), t = trMonth(S.ym), net = s.ein - s.aus + t.kap, lfd = s.einL - s.ausL;
+  const kats = Object.entries(s.kat).sort((a, b) => b[1] - a[1]);
+  const tiles = [
+    ['ein', `<small><i class="sw b1"></i>Einnahmen</small><b>${eur(s.ein)}</b>`],
+    ['aus', `<small><i class="sw b2"></i>Ausgaben</small><b>${eur(s.aus)}</b>${s.sonA ? `<em>davon Sonder ${eur(s.sonA)}</em>` : ''}`],
+    ['spar', `<small><i class="sw b3"></i>Gespart</small><b>${eur(s.spar)}</b>`],
+    ['kap', `<small>Kapitalerträge</small><b class="${t.kap < 0 ? 'neg' : t.kap > 0 ? 'pos' : ''}">${signEur(t.kap)}</b><em>Trading &amp; Zinsen</em>`]];
+  if (s.sonA || s.sonE) tiles.push(['son', `<small><i class="sw b4"></i>Sonderposten</small><b>${eur(s.sonA)}</b>${s.sonE ? `<em>+${eur(s.sonE)} Sondereinnahmen</em>` : ''}`]);
+  if (t.papa) tiles.push(['papa', `<small>Fremdgeld (Papa)</small><b>${signEur(t.papa)}</b><em>keine Einnahme</em>`]);
+  return `${monthHtml('Alle Konten · Sparkasse &amp; Trade Republic')}
+<div class="kpis">
+ ${kpiTile('netto', 'all', 'big', `<small>Unterm Strich <span class="hint" style="padding:0">· Einnahmen + Erträge − Ausgaben</span></small><b class="${net < 0 ? 'neg' : 'pos'}">${signEur(net)}</b><em>laufend ${signEur(lfd)}${s.sonA || s.sonE ? ` · Sonder ${signEur(s.sonE - s.sonA)}` : ''}</em>`)}
+ ${tiles.map(([k, h], i) => kpiTile(k, 'all', i === tiles.length - 1 && tiles.length % 2 ? 'full' : '', h)).join('')}
+</div>
+<section class="card"><h2>Geldfluss</h2><p class="hint" style="padding-top:0">Je Konto: was reinkam und was rausging – rechts der Saldo des Monats.</p><div class="flows">${flowsHtml(S.ym)}</div></section>
+<div class="grid">
+<section class="card"><h2>Ausgaben nach Kategorie</h2>${kats.length ? kats.map(([k, v]) => katBar(k, v, s, kats[0][1], 'all')).join('') : '<p class="empty">Noch keine Ausgaben in diesem Monat.</p>'}</section>
+<section class="card"><h2>Vermögen</h2>${accHtml()}</section>
+</div>
+${wzwHtml()}
+<section class="card"><h2>Letzte Buchungen</h2>${list.length ? sorted(list).slice(0, 8).map(b => rowHtml(b, true)).join('') + '<button class="link" data-act="list">Alle Buchungen</button>' : '<p class="empty">Noch keine Buchungen in diesem Monat. Über „+“ legst du die erste an.</p>'}</section>`;
+}
+// Klick auf eine Kachel: die Einträge dahinter für den gewählten Monat
+const DETAIL = {
+  ein: ['Einnahmen', b => b.typ === 'einnahme'], aus: ['Ausgaben', b => b.typ === 'ausgabe'], spar: ['Gespart', b => b.typ === 'sparen'],
+  lfdE: ['Einnahmen laufend', b => b.typ === 'einnahme' && !isSonder(b)], lfdA: ['Ausgaben laufend', b => b.typ === 'ausgabe' && !isSonder(b)],
+  lfd: ['Laufend übrig', b => b.typ !== 'sparen' && !isSonder(b)], son: ['Sonderposten', b => isSonder(b)], netto: ['Unterm Strich', b => b.typ !== 'sparen'],
+  kap: ['Kapitalerträge', () => false], papa: ['Fremdgeld (Papa)', () => false]
+};
+function openDetail(kind, sc) {
+  const d = DETAIL[kind]; if (!d) return;
+  const t = trMonth(S.ym), rows = mlist(S.ym).filter(b => inScope(b, sc) && d[1](b));
+  const ext = kind === 'kap' || kind === 'netto' ? t.kapItems : kind === 'papa' ? t.papaItems : [];
+  const signed = ['lfd', 'son', 'netto', 'kap', 'papa'].includes(kind), sv = b => b.typ === 'ausgabe' ? -b.betrag : b.betrag;
+  const total = rows.reduce((x, b) => x + (signed ? sv(b) : b.betrag), 0) + ext.reduce((x, e) => x + e.v, 0);
+  const items = [...rows.map(b => ({ d: b.datum, k: String(b.erstellt || ''), h: rowHtml(b, true) })),
+    ...ext.map(e => ({ d: e.d, k: '', h: `<div class="row"><i class="dot ${e.v >= 0 ? 'b1' : 'b2'}"></i><span class="m"><b>${esc(e.n)}</b><small>${dLabel(e.d)} · <span class="ko tr">Trade Republic</span> · ${esc(e.s)}</small></span><span class="amt">${signEur(e.v)}</span></div>` }))]
+    .sort((a, b) => b.d.localeCompare(a.d) || b.k.localeCompare(a.k));
+  sheet = { kind: 'd' };
+  showSheet(`<h2>${d[0]} · ${ymLabel(S.ym)}</h2><p class="hint" style="padding-top:0">${{ spk: 'Sparkasse', tr: 'Trade Republic' }[sc] || 'Alle Konten'} · ${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}</p>
+<div class="det-sum"><span>Summe</span><b class="${signed && total < 0 ? 'neg' : ''}">${signed ? signEur(total) : eur(total)}</b></div>
+<div class="det">${items.length ? items.map(x => x.h).join('') : '<p class="empty" style="padding:10px">Keine Einträge in diesem Monat.</p>'}</div>
+<div class="acts"><button type="button" class="btn" data-act="close">Schließen</button></div>`);
+}
 // ---------- Planung: Prognose, Sparverlauf, Einsparpotenziale ----------
 const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
 const rules = () => S.dauer.filter(r => r.aktiv !== false);
-// Feste Buchung = aus einem Dauerauftrag oder in derselben (Unter-)Kategorie wie ein aktiver Dauerauftrag (z. B. echte Miete aus dem Bankimport)
-const isFixed = b => !!b.dauer || rules().some(r => r.typ === b.typ && r.kategorie === b.kategorie && (!r.unter || r.unter === b.unter));
+// Feste Buchung (nur solange ein aktiver Dauerauftrag existiert) = aus einem Dauerauftrag oder in derselben (Unter-)Kategorie wie ein aktiver Dauerauftrag (z. B. echte Miete aus dem Bankimport)
+const isFixed = b => rules().some(r => b.dauer === r.id || (r.typ === b.typ && r.kategorie === b.kategorie && (!r.unter || r.unter === b.unter)));
 function split(list) {
   const o = { einnahme: [0, 0], ausgabe: [0, 0], sparen: [0, 0] };
   for (const b of list) if (o[b.typ]) o[b.typ][isFixed(b) ? 0 : 1] += b.betrag;
@@ -589,8 +701,9 @@ function ruleDates(r, from, to) {
 // feste Buchungen + noch kommende Daueraufträge + sonstiges wie im typischen Monat
 function forecast() {
   const t = today(), now = ymOf(t), year = now.slice(0, 4);
-  const past = Array.from({ length: 6 }, (_, i) => ymAdd(now, i - 6)).filter(ym => S.months[ym] && mlist(ym).length).map(ym => split(mlist(ym).filter(b => !b.konto)));
-  const typ = { einnahme: median(past.map(x => x.einnahme[1])), ausgabe: mean(past.map(x => x.ausgabe[1])), sparen: mean(past.map(x => x.sparen[1])) };
+  const past = Array.from({ length: 6 }, (_, i) => ymAdd(now, i - 6)).filter(ym => S.months[ym] && mlist(ym).length).map(ym => sums(mlist(ym).filter(b => !b.konto && !isFixed(b))));
+  // typischer Monat ohne Sonderposten (Gehalt, Miete usw. werden jetzt von Hand gebucht)
+  const typ = { einnahme: median(past.map(x => x.einL)), ausgabe: mean(past.map(x => x.ausL)), sparen: Math.max(0, mean(past.map(x => x.spar))) };
   const exp = {};
   for (const r of rules()) for (const d of ruleDates(r, t, year + '-12-31')) {
     const ym = r.folgemonat ? ymAdd(ymOf(d), 1) : ymOf(d), e = exp[ym] || (exp[ym] = { einnahme: 0, ausgabe: 0, sparen: 0 });
@@ -614,8 +727,9 @@ function forecast() {
 function potentials() {
   const now = ymOf(today()), l12 = Array.from({ length: 12 }, (_, i) => ymAdd(now, i - 12)).filter(ym => S.months[ym] && mlist(ym).length);
   const out = [], n = l12.length || 1;
-  const abos = rules().filter(r => r.typ === 'ausgabe' && r.kategorie === 'Abos');
-  if (abos.length) out.push({ top: true, t: `Abos & Verträge (${abos.length})`, v: abos.reduce((s, r) => s + r.betrag * (PRO_MONAT[r.intervall] || 0) * 12, 0), lbl: 'pro Jahr', d: abos.map(r => `${r.name} ${eur(r.betrag)}`).join(' · ') + ' – was nutzt du kaum?' });
+  let abos = rules().filter(r => r.typ === 'ausgabe' && r.kategorie === 'Abos').map(r => ({ n: r.name, b: r.betrag, y: r.betrag * (PRO_MONAT[r.intervall] || 0) * 12 }));
+  if (!abos.length) { const g = {}, l3 = l12.slice(-3); l3.forEach(ym => mlist(ym).forEach(b => { if (b.typ === 'ausgabe' && b.kategorie === 'Abos') { const k = b.unter || b.notiz || 'Abo'; g[k] = (g[k] || 0) + b.betrag; } })); abos = Object.entries(g).map(([n, v]) => ({ n, b: v / (l3.length || 1), y: v / (l3.length || 1) * 12 })); }
+  if (abos.length) out.push({ top: true, t: `Abos & Verträge (${abos.length})`, v: abos.reduce((s, a) => s + a.y, 0), lbl: 'pro Jahr', d: abos.map(a => `${a.n} ${eur(a.b)}`).join(' · ') + ' – was nutzt du kaum?' });
   const ESS = ['Supermarkt', 'Drogerie', 'Tanken'], LUX = ['Lieferdienst', 'Essen gehen', 'Lotto', 'Hobby & Gaming', 'Online-Shopping', 'Kleidung', 'Kino', 'Ausflüge & Aktivitäten'];
   const per = {}, kat = {}, kat3 = {};
   l12.forEach((ym, idx) => { for (const b of mlist(ym)) {
@@ -665,9 +779,11 @@ function balances() {
     fut.Girokonto += r.typ === 'einnahme' ? r.betrag : -r.betrag;
     if (r.typ === 'sparen' && r.kategorie in fut) fut[r.kategorie] += r.betrag;
   }
+  // je Kalendermonat (echtes Datum): typischer Monat minus schon Gebuchtes (ohne Sonderposten)
+  const real = all.filter(b => !b.konto && !isFixed(b) && !isSonder(b));
   for (let ym = ymOf(t); ym <= end.slice(0, 7); ym = ymAdd(ym, 1)) {
-    const sp = split(mlist(ym).filter(b => !b.konto && (!b.monat || b.monat === ymOf(b.datum))));
-    fut.Girokonto += Math.max(0, f.typ.einnahme - sp.einnahme[1]) - Math.max(0, f.typ.ausgabe - sp.ausgabe[1]);
+    const got = typ => real.filter(b => b.typ === typ && ymOf(b.datum) === ym).reduce((s, b) => s + b.betrag, 0);
+    fut.Girokonto += Math.max(0, f.typ.einnahme - got('einnahme')) - Math.max(0, f.typ.ausgabe - got('ausgabe'));
   }
   return accNames().map(n => {
     const k = K[n];
@@ -684,7 +800,7 @@ function accHtml() {
 ${a.filter(x => x.has || x.n === 'Girokonto').map(x => `<span class="n">${esc(x.n)}</span>${x.has ? `<span>${eur(x.now)}</span><span>${eur(x.end)}</span>` : '<span class="hint">–</span><span class="hint">–</span>'}`).join('')}
 <span class="n sum">Zusammen</span><span class="sum">${eur(sum('now'))}</span><span class="sum">${eur(sum('end'))}</span>
 ${S.tr ? (() => { const t = trStats(), v = t.cash + t.inv, pc = papaCalc(t); return `<span class="n hint">Trade Republic (separat)</span><span class="hint">${eur(v)}</span><span class="hint">${eur(v)}</span>${pc.offen ? `<span class="n hint">Papas Budget</span><span class="hint">−${eur(pc.offen)}</span><span class="hint">−${eur(pc.offen)}</span><span class="n sum">Dein Vermögen nach Rückgabe an Papa</span><span class="sum">${eur(sum('now') + pc.mine)}</span><span class="sum">${eur(sum('end') + pc.mine)}</span>` : ''}`; })() : ''}</div>
-<p class="note">Stand vom ${dLabel(seit.slice(0, 10))}, seitdem mit deinen Buchungen fortgeschrieben. Die Prognose enthält kommende Daueraufträge (auch ein Gehalt Ende Dezember, das schon für Januar zählt) und sonstige Ausgaben wie im Durchschnitt. Depotkurse und Zinsen ändern sich nicht von selbst – ab und zu aktualisieren.</p>
+<p class="note">Stand vom ${dLabel(seit.slice(0, 10))}, seitdem mit deinen Buchungen fortgeschrieben. Die Prognose rechnet je Kalendermonat mit einem typischen Monat (Gehalt und laufende Ausgaben wie zuletzt, auch das Gehalt Ende Dezember) abzüglich schon Gebuchtem. Depotkurse und Zinsen ändern sich nicht von selbst – ab und zu aktualisieren.</p>
 <button class="btn wide" data-act="konten">Kontostände aktualisieren</button>`;
 }
 function openKonten() {
@@ -809,7 +925,7 @@ ${papa.length ? `<section class="card"><h2>Geld von Papa</h2>${papa.map(p => `<d
 ${top.length ? `<div class="subl">Beste Trades</div>${top.map(([n, v]) => `<div class="pot-h"><span>${esc(n)}</span><span class="pos">${signEur(v)}</span></div>`).join('')}` : ''}
 ${flop.length ? `<div class="subl">Schlechteste Trades</div>${flop.map(([n, v]) => `<div class="pot-h"><span>${esc(n)}</span><span class="neg">${signEur(v)}</span></div>`).join('')}` : ''}
 <details style="margin-top:12px"><summary class="link" style="cursor:pointer">Komplettaufstellung (${syms.length} Werte)</summary><div class="yr-g" style="margin-top:8px">${syms.map(([n, v]) => `<span>${esc(n)} <small>· ${st.cnt[n] || 0} Trades</small></span><span class="${v < 0 ? 'neg' : 'pos'}">${signEur(v)}</span>`).join('')}${st.sym['Steuererstattungen'] ? `<span>Steuererstattungen</span><span class="pos">${signEur(st.sym['Steuererstattungen'])}</span>` : ''}<span><b>Summe Trading</b></span><span class="${tot('trade') < 0 ? 'neg' : 'pos'}"><b>${signEur(tot('trade'))}</b></span><span>Zinsen &amp; Dividenden</span><span class="pos">${signEur(tot('zins'))}</span><span><b>Dein Ergebnis gesamt</b></span><span class="${tot('trade') + tot('zins') < 0 ? 'neg' : 'pos'}"><b>${signEur(tot('trade') + tot('zins'))}</b></span></div></details></section>
-<section class="card"><h2>Ausgaben über die TR-Karte ${sy || ''}</h2>${sp.length ? sp.map(([k, v]) => `<div class="kat"><span class="kat-h"><span>${esc(k)}</span><span>${eur(v)}</span></span><span class="track"><i style="width:${(v / sp[0][1] * 100).toFixed(1)}%"></i></span></div>`).join('') + `<div class="pot-h" style="margin-top:8px"><span>Zusammen</span><span>${eur(spTot)}</span></div>` : '<p class="empty">Keine Kartenzahlungen.</p>'}</section>
+<section class="card"><h2>Ausgaben über die TR-Karte ${sy || ''}</h2>${sp.length ? sp.map(([k, v]) => `<div class="kat"><span class="kat-h"><span>${esc(k)}</span><span>${eur(v)}</span></span><span class="track"><i style="width:${(v / sp[0][1] * 100).toFixed(1)}%"></i></span></div>`).join('') + `<div class="pot-h" style="margin-top:8px"><span>Zusammen</span><span>${eur(spTot)}</span></div>` : '<p class="empty">Keine Kartenzahlungen.</p>'}<button class="link" data-act="list" data-s="tr">TR-Buchungen im Haushaltsbuch</button></section>
 </div>
 <section class="card"><h2>Jahresübersicht</h2>${years.map(y => { const x = st.yr[y], row = (l, v) => v ? `<span>${l}</span><span class="${v < 0 ? 'neg' : ''}">${signEur(v)}</span>` : ''; return `<div class="yr"><div class="yr-h"><span>${y}</span><span>${y === today().slice(0, 4) ? 'Stand heute' : 'Stand 31.12.'}: ${eur(x.end)}</span></div><div class="yr-g">${row('Eingezahlt', x.ein)}${row('Ausgezahlt', x.aus)}${row('Von/an Papa', x.papa)}${row('Trading', x.trade)}${row('Zinsen & Dividenden', x.zins)}${row('Ausgaben (Karte, PayPal)', x.ausgabe)}${row('Sonstiges', x.sonst)}</div></div>`; }).join('')}</section>
 <section class="card"><h2>Letzte Bewegungen</h2>${st.rows.slice(-12).reverse().map(r => { const v = trAmt(r), k = trKind(r), lbl = { trade: r.ty === 'SELL' ? 'Verkauf' : 'Kauf', zins: r.ty === 'DIVIDEND' ? 'Dividende' : 'Zinsen', ein: 'Einzahlung', aus: 'Auszahlung', papa: 'Papa', ausgabe: trSpendCat(r), sonst: 'Sonstiges' }[k]; return `<div class="row"><i class="dot ${v >= 0 ? 'b1' : 'b2'}"></i><span class="m"><b>${esc(r.n || (r.ty === 'TRANSFER_DIRECT_DEBIT_INBOUND' ? 'PayPal' : r.cp) || lbl)}</b><small>${dY(r.d)} · ${esc(lbl)}${r.oc && r.oc !== 'EUR' ? ' · ' + esc(r.oc) : ''}</small></span><span class="amt">${signEur(v)}</span></div>`; }).join('')}
@@ -869,7 +985,7 @@ function vPlan() {
 <section class="card"><h2>Sparverlauf ${f.year}</h2>${chartSvg(m, sel)}
 <div class="pinfo"><b>${ymLabel(p.ym)}${p.fc ? ' (Prognose)' : ''}:</b> gespart ${eur(p.cs)} · übrig ${eur(p.cu)} <span class="hint">(bis dahin)</span></div>
 <div class="legend"><span><i class="ln" style="color:var(--s3)"></i>Gespart</span><span><i class="ln" style="color:var(--ink2)"></i>Übrig auf dem Konto</span><span><i class="ln d" style="color:var(--ink2)"></i>Prognose</span></div>
-<p class="note">Annahme ab jetzt: Daueraufträge wie geplant, sonstige Ausgaben vom Girokonto ${eur(f.typ.ausgabe)} im Monat (Durchschnitt der letzten ${f.n} Monate), sonstige Einnahmen ${eur(f.typ.einnahme)} (typischer Monat), Sparen ${eur(f.typ.sparen)} pro Folgemonat (Durchschnitt). Bereits Gebuchtes zählt mit.</p></section>
+<p class="note">Annahme ab jetzt: Einnahmen ${eur(f.typ.einnahme)} (typischer Monat), laufende Ausgaben vom Girokonto ${eur(f.typ.ausgabe)} im Monat (Durchschnitt der letzten ${f.n} Monate, ohne Sonderposten), Sparen ${eur(f.typ.sparen)} pro Folgemonat${rules().length ? ', dazu deine Daueraufträge' : ''}. Bereits Gebuchtes zählt mit.</p></section>
 <section class="card"><h2>Einsparpotenziale</h2>${pots.length ? pots.map(x => `<div class="pot"><div class="pot-h"><span>${esc(x.t)}</span><span>${x.top ? '' : '≈ '}${eur(x.v)} <small style="display:inline">${x.lbl}</small></span></div><small>${esc(x.d)}</small></div>`).join('') : '<p class="empty">Noch zu wenig Daten für Vorschläge.</p>'}
 <p class="note">Grundlage: deine Buchungen der letzten 12 Monate ohne Fixkosten.</p></section>
 <div id="dauer">${vDauer()}</div>`;
@@ -1089,10 +1205,12 @@ async function gotoMonth(ym) {
   render();
 }
 const ACT = {
-  view(v) { if (v === 'list' && S.view !== 'list') { F.q = ''; F.kat = ''; } S.view = v; render(); window.scrollTo(0, 0); },
+  view(v) { if (v === 'list' && S.view !== 'list') { F.q = ''; F.kat = ''; F.konto = ''; } S.view = v; render(); window.scrollTo(0, 0); },
   month(v) { gotoMonth(ymAdd(S.ym, +v)); },
   ym(v) { gotoMonth(v); },
-  katf(v) { F.q = ''; F.kat = v; S.view = 'list'; render(); window.scrollTo(0, 0); },
+  list(v, el) { F.q = ''; F.kat = ''; F.konto = el.dataset.s || ''; S.view = 'list'; render(); window.scrollTo(0, 0); },
+  detail(v, el) { openDetail(v, el.dataset.s); },
+  katf(v, el) { F.q = ''; F.kat = v; F.konto = el && el.dataset.s !== 'all' ? el.dataset.s || '' : ''; S.view = 'list'; render(); window.scrollTo(0, 0); },
   kopen(v) { F.open = F.open === v ? '' : v; render(); },
   psel(v) { F.psel = +v; render(); },
   konten() { openKonten(); },
@@ -1139,6 +1257,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'fk') { F.kat = e.target.value; $('#rows').innerHTML = listRows(); }
+  if (e.target.id === 'fkonto') { F.konto = e.target.value; $('#rows').innerHTML = listRows(); }
   if (e.target.id === 'f-datum') updNext();
   if (e.target.id === 'f-next') sheet.touched = true;
   if (e.target.id === 'f-sonder') sheet.sonderTouched = true;
