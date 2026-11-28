@@ -88,6 +88,18 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:8px 13px;border-radius:999px;background:var(--chip);font-size:14px}
 .chip.on{background:var(--accent);color:#fff}
+.chip.sug{box-shadow:inset 0 0 0 2px var(--accent)}
+.chip.add{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--accent)}
+.chip small{opacity:.7}
+.subl{font-size:12px;color:var(--ink2);margin:12px 0 6px}
+#k-q{margin-bottom:10px;min-height:40px;padding:8px 12px}
+.kat-open{border-left:2px solid var(--line);margin:0 0 8px 2px;padding-left:12px}
+.kat-sub{padding:4px 0}.kat-sub .kat-h{font-size:13px}.kat-sub .track{height:6px}
+.chev{color:var(--ink2);font-size:11px}
+.ober{padding:10px 0;border-bottom:1px solid var(--line)}
+.ober-h{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin-bottom:6px}
+.ib.sm{width:30px;height:30px;font-size:18px}
+.mini input{min-height:36px;padding:6px 12px;border-radius:999px;font-size:14px;width:180px}
 .chip button{margin-left:8px;color:var(--ink2);font-size:16px;line-height:1}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .check{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
@@ -188,10 +200,48 @@ const S = {
   dauer: LS.get('dauer', []), queue: LS.get('queue', []),
   view: 'dash', ym: ymOf(today()), busy: 0, err: '', lastSync: 0
 };
-const F = { q: '', kat: '' };
+const F = { q: '', kat: '', open: '' };
 let sheet = null;
 const saveCache = () => { LS.set('months', S.months); LS.set('index', S.index); };
 const kats = t => S.cfg.kategorien[t] || DEF_CFG.kategorien[t] || [];
+// Unterkategorien je Typ und Oberkategorie (config.json → unter)
+const unters = (t, o) => ((S.cfg.unter || {})[t] || {})[o] || [];
+const katLabel = b => b.unter ? `${b.kategorie} › ${b.unter}` : b.kategorie;
+const SEP = ' › ';
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const words = s => norm(s).split(/[^a-z0-9ß]+/).filter(w => w.length >= 2);
+// Wie oft Kategorien in den geladenen Monaten vorkommen (Sortierung der Auswahl)
+function usage(t) {
+  const o = {}, u = {};
+  for (const m of Object.values(S.months)) for (const b of m.list) if (b.typ === t) {
+    o[b.kategorie] = (o[b.kategorie] || 0) + 1;
+    if (b.unter) u[b.kategorie + SEP + b.unter] = (u[b.kategorie + SEP + b.unter] || 0) + 1;
+  }
+  return { o, u };
+}
+const byUse = (l, cnt, key) => [...l].sort((a, b) => (a === 'Sonstiges') - (b === 'Sonstiges') || (cnt[key(b)] || 0) - (cnt[key(a)] || 0));
+// Kategorie-Vorschlag aus einem Text: erst passende Kategorienamen, dann frühere Buchungen mit ähnlicher Notiz
+function suggest(t, text) {
+  const ws = words(text);
+  if (!ws.length) return null;
+  const hit = name => words(name).some(p => p.length >= 3 && ws.some(w => w.length >= 3 && p.startsWith(w)));
+  for (const o of kats(t)) for (const u of unters(t, o)) if (hit(u)) return { o, u };
+  for (const o of kats(t)) if (o !== 'Sonstiges' && hit(o)) return { o, u: '' };
+  // häufigste Oberkategorie, darin die häufigste Unterkategorie
+  const co = {}, cu = {}, self = sheet && sheet.orig ? sheet.orig.id : '';
+  for (const m of Object.values(S.months)) for (const b of m.list) {
+    if (b.typ !== t || b.kategorie === 'Sonstiges' || b.id === self || !kats(t).includes(b.kategorie)) continue;
+    const n = norm(b.notiz);
+    if (!ws.every(w => n.includes(w))) continue;
+    co[b.kategorie] = (co[b.kategorie] || 0) + 1;
+    if (b.unter && unters(t, b.kategorie).includes(b.unter)) { const c = cu[b.kategorie] || (cu[b.kategorie] = {}); c[b.unter] = (c[b.unter] || 0) + 1; }
+  }
+  const top = m => Object.entries(m || {}).sort((a, b) => b[1] - a[1])[0];
+  const o = top(co);
+  if (!o) return null;
+  const u = top(cu[o[0]]);
+  return { o: o[0], u: u ? u[0] : '' };
+}
 // Vorzeichen in Listen: Einnahme +, Ausgabe −, Sparen ohne (negativ = Entnahme)
 const amt = b => (b.typ === 'einnahme' ? '+' : b.typ === 'ausgabe' ? '−' : '') + eur(b.betrag);
 const mlist = ym => (S.months[ym] || { list: [] }).list;
@@ -309,13 +359,16 @@ async function online(fn, ok) {
 
 // ---------- Auswertung ----------
 function sums(list) {
-  let ein = 0, aus = 0, spar = 0; const kat = {};
+  let ein = 0, aus = 0, spar = 0; const kat = {}, sub = {};
   for (const b of list) {
     if (b.typ === 'einnahme') ein += b.betrag;
     else if (b.typ === 'sparen') spar += b.betrag;
-    else { aus += b.betrag; kat[b.kategorie] = (kat[b.kategorie] || 0) + b.betrag; }
+    else {
+      aus += b.betrag; kat[b.kategorie] = (kat[b.kategorie] || 0) + b.betrag;
+      const sk = sub[b.kategorie] || (sub[b.kategorie] = {}); sk[b.unter || ''] = (sk[b.unter || ''] || 0) + b.betrag;
+    }
   }
-  return { ein, aus, spar, kat };
+  return { ein, aus, spar, kat, sub };
 }
 function nextDue(r) {
   const t = today(), s = new Date(r.start + 'T12:00');
@@ -358,7 +411,7 @@ function renderStatus() {
   $('#syncbtn').classList.toggle('spin', S.busy > 0);
 }
 const monthHtml = () => `<div class="month"><button class="ib" data-act="month" data-v="-1" aria-label="Vorheriger Monat">${ic('left')}</button><b>${ymLabel(S.ym)}</b><button class="ib" data-act="month" data-v="1" aria-label="Nächster Monat">${ic('right')}</button></div>`;
-const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${b.typ === 'sparen' ? (b.betrag < 0 ? 'Entnahme · ' : 'Sparen · ') : ''}${esc(b.kategorie)}${b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
+const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${b.typ === 'sparen' ? (b.betrag < 0 ? 'Entnahme · ' : 'Sparen · ') : ''}${esc(katLabel(b))}${b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
 
 function vDash() {
   const list = mlist(S.ym), s = sums(list), saldo = s.ein - s.aus - s.spar;
@@ -373,7 +426,7 @@ function vDash() {
  <div class="kpi full"><small><i class="sw b3"></i>Gespart</small><b>${eur(s.spar)}</b>${s.ein > 0 ? `<em>Sparquote ${Math.round(s.spar / s.ein * 100)} %</em>` : ''}</div>
 </div>
 <div class="grid">
-<section class="card"><h2>Ausgaben nach Kategorie</h2>${kats.length ? kats.map(([k, v]) => `<button class="kat" data-act="katf" data-v="${esc(k)}" title="Buchungen in ${esc(k)} anzeigen"><span class="kat-h"><span>${esc(k)}</span><span>${eur(v)} · ${Math.round(v / s.aus * 100)} %</span></span><span class="track"><i style="width:${(v / kats[0][1] * 100).toFixed(1)}%"></i></span></button>`).join('') : '<p class="empty">Noch keine Ausgaben in diesem Monat.</p>'}</section>
+<section class="card"><h2>Ausgaben nach Kategorie</h2>${kats.length ? kats.map(([k, v]) => katBar(k, v, s, kats[0][1])).join('') : '<p class="empty">Noch keine Ausgaben in diesem Monat.</p>'}</section>
 <section class="card"><h2>Letzte 12 Monate</h2>
  <div class="trend"><span class="max">${eur(tmax).replace(/,\d\d/, '')}</span>${tr.map(t => `<button class="col${t.ym === S.ym ? ' sel' : ''}" data-act="ym" data-v="${t.ym}" title="${ymLabel(t.ym)}: Einnahmen ${eur(t.ein)}, Ausgaben ${eur(t.aus)}, gespart ${eur(t.spar)}" aria-label="${ymLabel(t.ym)}: Einnahmen ${eur(t.ein)}, Ausgaben ${eur(t.aus)}, gespart ${eur(t.spar)}"><span class="bars"><i class="b1" style="height:${h(t.ein)}"></i><i class="b2" style="height:${h(t.aus)}"></i><i class="b3" style="height:${h(Math.max(0, t.spar))}"></i></span></button>`).join('')}</div>
  <div class="lbls">${tr.map(t => `<span class="${t.ym === S.ym ? 'sel' : ''}">${MON[+t.ym.slice(5) - 1]}</span>`).join('')}</div>
@@ -382,15 +435,25 @@ function vDash() {
 </div>
 <section class="card"><h2>Letzte Buchungen</h2>${list.length ? sorted(list).slice(0, 8).map(b => rowHtml(b, true)).join('') + '<button class="link" data-act="view" data-v="list">Alle Buchungen</button>' : '<p class="empty">Noch keine Buchungen in diesem Monat. Über „+“ legst du die erste an.</p>'}</section>`;
 }
+function katBar(k, v, s, max) {
+  const open = F.open === k, subs = Object.entries(s.sub[k] || {}).sort((a, b) => b[1] - a[1]);
+  let h = `<button class="kat" data-act="kopen" data-v="${esc(k)}" aria-expanded="${open}"><span class="kat-h"><span>${esc(k)} <small class="chev">${open ? '▾' : '▸'}</small></span><span>${eur(v)} · ${Math.round(v / s.aus * 100)} %</span></span><span class="track"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></button>`;
+  if (open) h += `<div class="kat-open">${subs.length > 1 || (subs[0] && subs[0][0]) ? subs.map(([u, x]) => `<button class="kat kat-sub" data-act="katf" data-v="${esc(k + SEP + u)}"><span class="kat-h"><span>${esc(u || 'Ohne Unterkategorie')}</span><span>${eur(x)}</span></span><span class="track"><i style="width:${(x / v * 100).toFixed(1)}%"></i></span></button>`).join('') : ''}<button class="link" data-act="katf" data-v="${esc(k)}">Buchungen anzeigen</button></div>`;
+  return h;
+}
 function vList() {
-  const kats = [...new Set(mlist(S.ym).map(b => b.kategorie).concat(F.kat || []))].sort((a, b) => a.localeCompare(b, 'de'));
+  const g = {};
+  for (const b of mlist(S.ym)) { const x = g[b.kategorie] || (g[b.kategorie] = new Set()); if (b.unter) x.add(b.unter); }
+  const opts = Object.keys(g).sort((a, b) => a.localeCompare(b, 'de')).flatMap(o => [[o, o], ...[...g[o]].sort((a, b) => a.localeCompare(b, 'de')).map(u => [o + SEP + u, '\u00a0\u00a0' + o + SEP + u])]);
+  if (F.kat && !opts.some(x => x[0] === F.kat)) opts.push([F.kat, F.kat.endsWith(SEP) ? F.kat + 'ohne Unterkategorie' : F.kat]);
   return `${monthHtml()}
-<div class="tools"><input type="text" id="q" placeholder="Suchen …" value="${esc(F.q)}" aria-label="Buchungen durchsuchen"><select id="fk" aria-label="Nach Kategorie filtern"><option value="">Alle Kategorien</option>${kats.map(k => `<option${k === F.kat ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+<div class="tools"><input type="text" id="q" placeholder="Suchen …" value="${esc(F.q)}" aria-label="Buchungen durchsuchen"><select id="fk" aria-label="Nach Kategorie filtern"><option value="">Alle Kategorien</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === F.kat ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
 <section class="card" id="rows">${listRows()}</section>`;
 }
 function listRows() {
   const q = F.q.trim().toLowerCase();
-  const l = sorted(mlist(S.ym)).filter(b => (!F.kat || b.kategorie === F.kat) && (!q || ((b.notiz || '') + ' ' + b.kategorie).toLowerCase().includes(q)));
+  const i = F.kat.indexOf(SEP), fo = i < 0 ? F.kat : F.kat.slice(0, i), fu = i < 0 ? null : F.kat.slice(i + SEP.length);
+  const l = sorted(mlist(S.ym)).filter(b => (!F.kat || (b.kategorie === fo && (fu === null || (b.unter || '') === fu))) && (!q || ((b.notiz || '') + ' ' + katLabel(b)).toLowerCase().includes(q)));
   if (!l.length) return '<p class="empty">Keine Buchungen.</p>';
   const dsum = {}; let out = '', day = '';
   l.forEach(b => { if (b.typ !== 'sparen') dsum[b.datum] = (dsum[b.datum] || 0) + (b.typ === 'einnahme' ? b.betrag : -b.betrag); });
@@ -411,8 +474,8 @@ function vDauer() {
 <button class="btn pri wide" data-act="dnew">Dauerauftrag anlegen</button></section>`;
 }
 function vSet() {
-  const kl = t => `<div class="chips">${kats(t).map(n => `<span class="chip">${esc(n)}<button data-act="katDel" data-v="${esc(n)}" data-t="${t}" aria-label="${esc(n)} entfernen">×</button></span>`).join('')}</div>
-<form data-form="kat" data-t="${t}" class="inline"><input type="text" name="n" placeholder="Neue Kategorie" maxlength="30" aria-label="Neue Kategorie" required><button class="btn">Hinzufügen</button></form>`;
+  const kl = t => kats(t).map(o => `<div class="ober"><div class="ober-h"><span>${esc(o)}</span><button class="ib sm" data-act="katDel" data-v="${esc(o)}" data-t="${t}" aria-label="${esc(o)} entfernen">×</button></div>${t === 'sparen' ? '' : `<div class="chips">${unters(t, o).map(u => `<span class="chip">${esc(u)}<button data-act="unterDel" data-v="${esc(u)}" data-o="${esc(o)}" data-t="${t}" aria-label="${esc(u)} entfernen">×</button></span>`).join('')}<form data-form="unter" data-t="${t}" data-o="${esc(o)}" class="mini"><input type="text" name="n" placeholder="+ Unterkategorie" maxlength="30" aria-label="Neue Unterkategorie in ${esc(o)}" required></form></div>`}</div>`).join('')
+ + `<form data-form="kat" data-t="${t}" class="inline"><input type="text" name="n" placeholder="${t === 'sparen' ? 'Neues Sparziel' : 'Neue Oberkategorie'}" maxlength="30" aria-label="Neue Kategorie" required><button class="btn">Hinzufügen</button></form>`;
   const q = S.queue.length;
   return `<section class="card"><h2>Kategorien für Ausgaben</h2>${kl('ausgabe')}</section>
 <section class="card"><h2>Kategorien für Einnahmen</h2>${kl('einnahme')}</section>
@@ -436,20 +499,46 @@ function showSheet(html) {
 }
 function closeSheet() { sheet = null; const el = $('#sheet'); el.classList.remove('open'); el.innerHTML = ''; }
 const segHtml = () => `<div class="seg">${TYPEN.map(([v, l]) => `<button type="button" data-act="typ" data-v="${v}" class="${sheet.typ === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-function chipsHtml() {
-  const l = [...kats(sheet.typ)];
-  if (sheet.kat && !l.includes(sheet.kat)) l.push(sheet.kat);
-  return l.map(k => `<button type="button" class="chip${k === sheet.kat ? ' on' : ''}" data-act="kat" data-v="${esc(k)}">${esc(k)}</button>`).join('');
+// Kategorie-Auswahl: Suche mit „Neu anlegen“, Oberkategorien nach Häufigkeit, darunter die Unterkategorien
+const pickBox = () => `<label for="k-q">Kategorie</label><input type="search" id="k-q" placeholder="Kategorie suchen oder neu anlegen …" autocomplete="off" enterkeyhint="done"><div id="f-kat">${pickHtml()}</div>`;
+function pickHtml() {
+  const t = sheet.typ, q = norm(sheet.q).trim(), raw = sheet.q.trim().slice(0, 30), use = usage(t);
+  if (q) {
+    const res = [];
+    for (const o of kats(t)) {
+      if (norm(o).includes(q)) res.push([o, '']);
+      for (const u of unters(t, o)) if (norm(u).includes(q)) res.push([o, u]);
+    }
+    let h = res.slice(0, 12).map(([o, u]) => `<button type="button" class="chip${o === sheet.kat && u === sheet.unter ? ' on' : ''}" data-act="pick" data-v="${esc(o + SEP + u)}">${u ? `<small>${esc(o)} ›</small> ${esc(u)}` : esc(o)}</button>`).join('');
+    if (sheet.kat && t !== 'sparen' && !unters(t, sheet.kat).some(u => norm(u) === q)) h += `<button type="button" class="chip add" data-act="newU">+ „${esc(raw)}“ in ${esc(sheet.kat)}</button>`;
+    if (!kats(t).some(o => norm(o) === q)) h += `<button type="button" class="chip add" data-act="newO">+ „${esc(raw)}“ als neue Kategorie</button>`;
+    return `<div class="chips">${h}</div>`;
+  }
+  const l = [...kats(t)]; if (sheet.kat && !l.includes(sheet.kat)) l.push(sheet.kat);
+  let h = `<div class="chips">${byUse(l, use.o, x => x).map(k => `<button type="button" class="chip${k === sheet.kat ? ' on' : ''}${sheet.auto && k === sheet.kat ? ' sug' : ''}" data-act="kat" data-v="${esc(k)}">${esc(k)}</button>`).join('')}</div>`;
+  if (sheet.kat) {
+    const ul = [...unters(t, sheet.kat)]; if (sheet.unter && !ul.includes(sheet.unter)) ul.push(sheet.unter);
+    if (ul.length) h += `<div class="subl">Unterkategorie in ${esc(sheet.kat)} (optional)</div><div class="chips">${byUse(ul, use.u, x => sheet.kat + SEP + x).map(u => `<button type="button" class="chip${u === sheet.unter ? ' on' : ''}${sheet.auto && u === sheet.unter ? ' sug' : ''}" data-act="unter" data-v="${esc(u)}">${esc(u)}</button>`).join('')}</div>`;
+  }
+  if (sheet.auto && sheet.kat) h += `<p class="hint">Vorschlag anhand deiner Eingabe – antippen zum Ändern.</p>`;
+  return h;
 }
-const lastKat = t => { const k = LS.get('kat_' + t, null); return kats(t).includes(k) ? k : null; };
+const repick = () => { $('#f-kat').innerHTML = pickHtml(); if (sheet.kind === 'b') updNext(); };
+function applySuggest() {
+  if (sheet.katTouched) return;
+  const el = $(sheet.kind === 'b' ? '#f-notiz' : '#d-name'), sg = el ? suggest(sheet.typ, el.value) : null;
+  sheet.kat = sg ? sg.o : null; sheet.unter = sg ? sg.u : ''; sheet.auto = !!sg;
+}
+const setKat = (o, u) => { sheet.kat = o; sheet.unter = u || ''; sheet.auto = false; sheet.katTouched = true; sheet.q = ''; const k = $('#k-q'); if (k) k.value = ''; repick(); };
 function openB(o) {
   const b = o || { typ: 'ausgabe', datum: S.ym === ymOf(today()) ? today() : S.ym + '-01' };
-  sheet = { kind: 'b', orig: o, typ: b.typ, kat: b.kategorie || lastKat(b.typ), touched: !!o };
+  sheet = { kind: 'b', orig: o, typ: b.typ, kat: o ? o.kategorie : null, unter: o ? o.unter || '' : '', q: '', auto: false, katTouched: !!o, touched: !!o };
   showSheet(`<form data-form="b"><h2>${o ? 'Buchung bearbeiten' : 'Neue Buchung'}</h2><div id="f-seg">${segHtml()}</div>
 <input type="text" id="f-betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Betrag in Euro" value="${o ? fmtIn(o.betrag) : ''}">
 <p class="hint" id="f-hint"${b.typ === 'sparen' ? '' : ' hidden'}>Geld, das du weglegst. Für eine Entnahme ein Minus vor den Betrag setzen.</p>
-<label>Kategorie</label><div class="chips" id="f-kat">${chipsHtml()}</div>
-<div class="two"><div><label for="f-datum">Datum</label><input type="date" id="f-datum" value="${esc(b.datum)}" required></div><div><label for="f-notiz">Notiz (optional)</label><input type="text" id="f-notiz" maxlength="80" value="${esc(b.notiz || '')}" autocomplete="off"></div></div>
+<label for="f-notiz">Wofür? (optional)</label><input type="text" id="f-notiz" maxlength="80" placeholder="z. B. Edeka, Friseur, Tanken" value="${esc(b.notiz || '')}" autocomplete="off">
+${pickBox()}
+<label for="f-datum">Datum</label><input type="date" id="f-datum" value="${esc(b.datum)}" required>
 <label class="check"><input type="checkbox" id="f-next"${o && o.monat && o.monat !== ymOf(o.datum) ? ' checked' : ''}> <span id="f-nextl"></span></label>
 <p class="hint">Gehalt am Monatsende und das Sparen danach gehören zum Folgemonat. Wird automatisch vorgeschlagen.</p>
 <div class="acts">${o ? '<button type="button" class="btn del" data-act="delB">Löschen</button>' : ''}<button type="button" class="btn" data-act="close">Abbrechen</button><button class="btn pri">Speichern</button></div></form>`);
@@ -471,10 +560,10 @@ function updNext() {
 }
 function openD(o) {
   const r = o || { typ: 'ausgabe', intervall: 'monat', start: today() };
-  sheet = { kind: 'd', orig: o, typ: r.typ, kat: r.kategorie || null };
+  sheet = { kind: 'd', orig: o, typ: r.typ, kat: r.kategorie || null, unter: r.unter || '', q: '', auto: false, katTouched: !!o };
   showSheet(`<form data-form="d"><h2>${o ? 'Dauerauftrag bearbeiten' : 'Neuer Dauerauftrag'}</h2><div id="f-seg">${segHtml()}</div>
 <div class="two"><div><label for="d-name">Bezeichnung</label><input type="text" id="d-name" maxlength="60" placeholder="z. B. Miete" value="${esc(r.name || '')}" autocomplete="off" required></div><div><label for="d-betrag">Betrag</label><input type="text" id="d-betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" value="${r.betrag ? fmtIn(r.betrag) : ''}"></div></div>
-<label>Kategorie</label><div class="chips" id="f-kat">${chipsHtml()}</div>
+${pickBox()}
 <label for="d-int">Intervall</label><select id="d-int">${Object.entries(INTERVALLE).map(([v, l]) => `<option value="${v}"${v === r.intervall ? ' selected' : ''}>${l}</option>`).join('')}</select>
 <div class="two"><div><label for="d-start">Erste Buchung</label><input type="date" id="d-start" value="${esc(r.start)}" required></div><div><label for="d-ende">Ende (optional)</label><input type="date" id="d-ende" value="${esc(r.ende || '')}"></div></div>
 <label class="check"><input type="checkbox" id="d-next"${r.folgemonat ? ' checked' : ''}> Zählt für den Folgemonat (z. B. Gehalt am Monatsende)</label>
@@ -489,10 +578,10 @@ const FORM = {
     if (!sheet.kat) return toast('Bitte eine Kategorie wählen');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return toast('Bitte ein Datum wählen');
     const b = { id: o ? o.id : uid(), datum, typ: sheet.typ, betrag, kategorie: sheet.kat, notiz: $('#f-notiz').value.trim() };
+    if (sheet.unter) b.unter = sheet.unter;
     if ($('#f-next').checked) b.monat = ymAdd(ymOf(datum), 1);
     if (o && o.dauer) b.dauer = o.dauer;
     b.erstellt = o && o.erstellt || new Date().toISOString();
-    LS.set('kat_' + b.typ, b.kategorie);
     closeSheet();
     const ym = bm(b);
     if (o && bm(o) !== ym) enqueue({ t: 'del', ym: bm(o), id: o.id });
@@ -505,6 +594,7 @@ const FORM = {
     if (!sheet.kat) return toast('Bitte eine Kategorie wählen');
     if (ende && ende < start) return toast('Das Ende liegt vor der ersten Buchung');
     const r = { id: o ? o.id : uid(), name: $('#d-name').value.trim(), typ: sheet.typ, betrag, kategorie: sheet.kat, intervall: $('#d-int').value, start, ende: ende || null, aktiv: $('#d-aktiv').checked, folgemonat: $('#d-next').checked };
+    if (sheet.unter) r.unter = sheet.unter;
     closeSheet();
     const ok = await online(async () => {
       S.dauer = (await mutate('dauer.json', [], l => l.some(x => x.id === r.id) ? l.map(x => x.id === r.id ? r : x) : [...l, r], 'Dauerauftrag gespeichert')).data;
@@ -516,7 +606,13 @@ const FORM = {
     const t = f.dataset.t, n = f.elements.n.value.trim();
     if (!n) return;
     if (kats(t).some(k => k.toLowerCase() === n.toLowerCase())) return toast('Diese Kategorie gibt es schon');
-    saveKats(t, l => [...l, n]);
+    addOber(t, n);
+  },
+  unter(f) {
+    const t = f.dataset.t, o = f.dataset.o, n = f.elements.n.value.trim();
+    if (!n) return;
+    if (unters(t, o).some(k => k.toLowerCase() === n.toLowerCase())) return toast('Diese Unterkategorie gibt es schon');
+    addUnter(t, o, n);
   },
   async setup() {
     const err = $('#s-err'); err.textContent = 'Verbinde …';
@@ -530,17 +626,21 @@ const FORM = {
     } catch (e) { S.token = ''; err.textContent = errText(e); }
   }
 };
-const saveKats = (t, fn) => online(async () => {
-  S.cfg = (await mutate('config.json', DEF_CFG, c => Object.assign({}, c, { kategorien: Object.assign({}, c.kategorien, { [t]: fn(c.kategorien[t] || DEF_CFG.kategorien[t] || []) }) }), 'Kategorien geändert')).data;
-  LS.set('cfg', S.cfg);
-});
+function cfgChange(fn) {
+  const clone = c => JSON.parse(JSON.stringify(c));
+  S.cfg = fn(clone(S.cfg)); LS.set('cfg', S.cfg);
+  return online(async () => { S.cfg = (await mutate('config.json', DEF_CFG, c => fn(clone(c)), 'Kategorien geändert')).data; LS.set('cfg', S.cfg); });
+}
+const saveKats = (t, fn) => cfgChange(c => { c.kategorien[t] = fn(c.kategorien[t] || DEF_CFG.kategorien[t] || []); return c; });
+const addOber = (t, n) => saveKats(t, l => { if (l.includes(n)) return l; const i = l.indexOf('Sonstiges'); return i < 0 ? [...l, n] : [...l.slice(0, i), n, ...l.slice(i)]; });
+const addUnter = (t, o, n) => cfgChange(c => { c.unter = c.unter || {}; const m = c.unter[t] || (c.unter[t] = {}); const l = m[o] || (m[o] = []); if (!l.includes(n)) l.push(n); return c; });
 async function exportCsv() {
   const yms = [...new Set(Object.keys(S.index).concat(Object.keys(S.months)))].sort();
   if (!(await online(() => Promise.all(yms.map(ensureMonth))))) return;
   const safe = s => /^[=+\-@]/.test(s) ? "'" + s : s;
-  const rows = [['Datum', 'Typ', 'Kategorie', 'Betrag', 'Notiz', 'Zählt für']];
+  const rows = [['Datum', 'Typ', 'Kategorie', 'Unterkategorie', 'Betrag', 'Notiz', 'Zählt für']];
   for (const ym of yms) for (const b of sorted(mlist(ym)).reverse())
-    rows.push([b.datum, { einnahme: 'Einnahme', sparen: 'Sparen' }[b.typ] || 'Ausgabe', safe(b.kategorie), fmtIn(b.typ === 'einnahme' ? b.betrag : -b.betrag), safe(b.notiz || ''), bm(b)]);
+    rows.push([b.datum, { einnahme: 'Einnahme', sparen: 'Sparen' }[b.typ] || 'Ausgabe', safe(b.kategorie), safe(b.unter || ''), fmtIn(b.typ === 'einnahme' ? b.betrag : -b.betrag), safe(b.notiz || ''), bm(b)]);
   const text = '﻿' + rows.map(r => r.map(c => /[";\r\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
@@ -560,12 +660,18 @@ const ACT = {
   month(v) { gotoMonth(ymAdd(S.ym, +v)); },
   ym(v) { gotoMonth(v); },
   katf(v) { F.q = ''; F.kat = v; S.view = 'list'; render(); window.scrollTo(0, 0); },
+  kopen(v) { F.open = F.open === v ? '' : v; render(); },
   sync() { sync(); },
   new() { openB(); },
   edit(v) { const b = mlist(S.ym).find(x => x.id === v); if (b) openB(b); },
   close() { closeSheet(); },
-  typ(v) { sheet.typ = v; sheet.kat = sheet.kind === 'b' ? lastKat(v) : null; $('#f-seg').innerHTML = segHtml(); $('#f-kat').innerHTML = chipsHtml(); const hi = $('#f-hint'); if (hi) hi.hidden = v !== 'sparen'; if (sheet.kind === 'b') updNext(); },
-  kat(v) { sheet.kat = v; $('#f-kat').innerHTML = chipsHtml(); if (sheet.kind === 'b') updNext(); },
+  typ(v) { sheet.typ = v; sheet.kat = null; sheet.unter = ''; sheet.katTouched = false; applySuggest(); $('#f-seg').innerHTML = segHtml(); const hi = $('#f-hint'); if (hi) hi.hidden = v !== 'sparen'; repick(); },
+  kat(v) { setKat(v, ''); },
+  unter(v) { setKat(sheet.kat, sheet.unter === v ? '' : v); },
+  pick(v) { const i = v.indexOf(SEP); setKat(v.slice(0, i), v.slice(i + SEP.length)); },
+  newO() { const n = sheet.q.trim().slice(0, 30); if (!n) return; addOber(sheet.typ, n); setKat(n, ''); },
+  newU() { const n = sheet.q.trim().slice(0, 30); if (!n || !sheet.kat) return; addUnter(sheet.typ, sheet.kat, n); setKat(sheet.kat, n); },
+  unterDel(v, el) { const t = el.dataset.t, o = el.dataset.o; if (confirm(`Unterkategorie „${v}“ entfernen? Vorhandene Buchungen behalten sie.`)) cfgChange(c => { const l = ((c.unter || {})[t] || {})[o]; if (l) c.unter[t][o] = l.filter(x => x !== v); return c; }); },
   delB() { const o = sheet.orig; if (!confirm('Diese Buchung löschen?')) return; closeSheet(); enqueue({ t: 'del', ym: bm(o), id: o.id }); toast('Gelöscht'); },
   dnew() { openD(); },
   dedit(v) { const r = S.dauer.find(x => x.id === v); if (r) openD(r); },
@@ -574,7 +680,7 @@ const ACT = {
     closeSheet();
     online(async () => { S.dauer = (await mutate('dauer.json', [], l => l.filter(x => x.id !== o.id), 'Dauerauftrag gelöscht')).data; LS.set('dauer', S.dauer); }, 'Gelöscht');
   },
-  katDel(v, el) { if (confirm(`Kategorie „${v}“ entfernen? Vorhandene Buchungen behalten sie.`)) saveKats(el.dataset.t, l => l.filter(k => k !== v)); },
+  katDel(v, el) { const t = el.dataset.t; if (confirm(`Kategorie „${v}“ samt Unterkategorien entfernen? Vorhandene Buchungen behalten sie.`)) cfgChange(c => { c.kategorien[t] = (c.kategorien[t] || []).filter(k => k !== v); if (c.unter && c.unter[t]) delete c.unter[t][v]; return c; }); },
   csv() { exportCsv(); },
   dropQueue() { if (!confirm('Die noch nicht übertragenen Änderungen verwerfen?')) return; S.queue = []; LS.set('queue', []); S.months = {}; S.err = ''; saveCache(); sync(); },
   token() { const t = prompt('Neues GitHub-Token:'); if (t && t.trim()) { S.token = t.trim(); LS.set('token', S.token); sync(); } },
@@ -589,13 +695,18 @@ document.addEventListener('click', e => {
   if (t && ACT[t.dataset.act]) ACT[t.dataset.act](t.dataset.v, t);
 });
 document.addEventListener('submit', e => { e.preventDefault(); const f = FORM[e.target.dataset.form]; if (f) f(e.target); });
-document.addEventListener('input', e => { if (e.target.id === 'q') { F.q = e.target.value; $('#rows').innerHTML = listRows(); } });
+document.addEventListener('input', e => {
+  const id = e.target.id;
+  if (id === 'q') { F.q = e.target.value; $('#rows').innerHTML = listRows(); }
+  if (id === 'k-q') { sheet.q = e.target.value; repick(); }
+  if ((id === 'f-notiz' || id === 'd-name') && sheet && !sheet.katTouched) { applySuggest(); repick(); }
+});
 document.addEventListener('change', e => {
   if (e.target.id === 'fk') { F.kat = e.target.value; $('#rows').innerHTML = listRows(); }
   if (e.target.id === 'f-datum') updNext();
   if (e.target.id === 'f-next') sheet.touched = true;
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) closeSheet(); if (e.key === 'Enter' && e.target.id === 'k-q') { e.preventDefault(); e.target.blur(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet && Date.now() - S.lastSync > 60000) sync(); });
 window.addEventListener('online', () => sync());
 function hashNew() { if (location.hash === '#neu' && S.token) { history.replaceState(null, '', location.pathname + location.search); openB(); } }
