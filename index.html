@@ -250,10 +250,13 @@ details summary{list-style:none}details summary::-webkit-details-marker{display:
 const DEFAULT_REPO = 'lennart02-07/Haushaltsbuch';
 const DEF_CFG = { version: 1, kategorien: {
   ausgabe: ['Wohnen', 'Lebensmittel', 'Mobilität', 'Restaurant', 'Freizeit', 'Shopping', 'Abos', 'Versicherungen', 'Gesundheit', 'Reisen', 'Sonstiges'],
-  einnahme: ['Gehalt', 'Erstattung', 'Geschenk', 'Sonstiges'],
-  sparen: ['Tagesgeld', 'Depot'] } };
-const TYPEN = [['ausgabe', 'Ausgabe'], ['einnahme', 'Einnahme'], ['sparen', 'Sparen']];
-const DOT = { einnahme: 'b1', ausgabe: 'b2', sparen: 'b3' };
+  einnahme: ['Gehalt', 'Erstattung', 'Geschenk', 'Sonstiges'] } };
+const TYPEN = [['ausgabe', 'Ausgabe'], ['einnahme', 'Einnahme'], ['umbuchung', 'Umbuchung']];
+const DOT = { einnahme: 'b1', ausgabe: 'b2', umbuchung: 'b3' };
+// Konten: Einnahmen/Ausgaben tragen b.konto (fehlt = Girokonto), Umbuchungen b.von → b.nach
+const KN = { giro: 'Girokonto', tg: 'Tagesgeld', tr: 'Trade Republic' };
+const kOf = b => b.konto || 'giro';
+const isSpkK = k => k !== 'tr';
 const INTERVALLE = { woche: 'wöchentlich', '2wochen': 'alle 2 Wochen', monat: 'monatlich', quartal: 'vierteljährlich', halbjahr: 'halbjährlich', jahr: 'jährlich' };
 const PRO_MONAT = { woche: 52 / 12, '2wochen': 26 / 12, monat: 1, quartal: 1 / 3, halbjahr: 1 / 6, jahr: 1 / 12 };
 const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
@@ -340,7 +343,7 @@ function suggest(t, text) {
   const u = top(cu[o[0]]);
   return { o: o[0], u: u ? u[0] : '' };
 }
-// Vorzeichen in Listen: Einnahme +, Ausgabe −, Sparen ohne (negativ = Entnahme)
+// Vorzeichen in Listen: Einnahme +, Ausgabe −, Umbuchung ohne
 const amt = b => (b.typ === 'einnahme' ? '+' : b.typ === 'ausgabe' ? '−' : '') + eur(b.betrag);
 const mlist = ym => (S.months[ym] || { list: [] }).list;
 const sorted = l => [...l].sort((a, b) => b.datum.localeCompare(a.datum) || String(b.erstellt || '').localeCompare(String(a.erstellt || '')));
@@ -458,16 +461,16 @@ async function online(fn, ok) {
 
 // ---------- Auswertung ----------
 function sums(list) {
-  let ein = 0, aus = 0, spar = 0; const kat = {}, sub = {};
+  let ein = 0, aus = 0; const kat = {}, sub = {};
   for (const b of list) {
     if (b.typ === 'einnahme') ein += b.betrag;
-    else if (b.typ === 'sparen') spar += b.betrag;
-    else {
+    else if (b.typ === 'ausgabe') {
       aus += b.betrag; kat[b.kategorie] = (kat[b.kategorie] || 0) + b.betrag;
       const sk = sub[b.kategorie] || (sub[b.kategorie] = {}); sk[b.unter || ''] = (sk[b.unter || ''] || 0) + b.betrag;
     }
   }
-  return { ein, aus, spar, kat, sub };
+  // gespart = Einnahmen − Ausgaben (wird nicht mehr gebucht)
+  return { ein, aus, spar: ein - aus, kat, sub };
 }
 function nextDue(r) {
   const t = today(), s = new Date(r.start + 'T12:00');
@@ -513,24 +516,27 @@ function renderStatus() {
   $('#syncbtn').classList.toggle('spin', S.busy > 0);
 }
 const monthHtml = sub => `<div class="month"><button class="ib" data-act="month" data-v="-1" aria-label="Vorheriger Monat">${ic('left')}</button><b>${ymLabel(S.ym)}</b><button class="ib" data-act="month" data-v="1" aria-label="Nächster Monat">${ic('right')}</button></div>${sub ? `<p class="scope">${sub}</p>` : ''}`;
-// Konto/Quelle einer Buchung: Girokonto, Trade Republic oder Umbuchung Giro ⇄ Spartopf
-const inScope = (b, sc) => !sc || sc === 'all' || (sc === 'tr' ? b.konto === 'tr' : !b.konto);
-const kontoHtml = b => b.typ === 'sparen' ? `<span class="ko">${b.betrag < 0 ? esc(b.kategorie) + ' → Giro' : 'Giro → ' + esc(b.kategorie)}</span>${b.unter ? ' · ' + esc(b.unter) : ''}`
-  : `<span class="ko${b.konto === 'tr' ? ' tr' : ''}">${b.konto === 'tr' ? 'Trade Republic' : 'Giro'}</span> · ${esc(katLabel(b))}`;
-const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${kontoHtml(b)}${b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
+// Bereich: Sparkasse (Girokonto, Tagesgeld) oder Trade Republic; Umbuchungen gehören zu beiden beteiligten Konten
+const inScope = (b, sc) => !sc || sc === 'all' || (b.typ === 'umbuchung' ? [b.von, b.nach].some(k => sc === 'tr' ? k === 'tr' : isSpkK(k)) : sc === 'tr' ? kOf(b) === 'tr' : isSpkK(kOf(b)));
+const kontoHtml = b => b.typ === 'umbuchung' ? `<span class="ko">${KN[b.von] || '?'} → ${KN[b.nach] || '?'}</span>`
+  : `<span class="ko${kOf(b) === 'tr' ? ' tr' : ''}">${kOf(b) === 'giro' ? 'Giro' : KN[kOf(b)]}</span> · ${esc(katLabel(b))}`;
+const rowHtml = (b, withDate) => { const t = b.virt ? 'div' : 'button'; return `<${t} class="row"${b.virt ? '' : ` data-act="edit" data-v="${esc(b.id)}"`}><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || (b.typ === 'umbuchung' ? 'Umbuchung' : b.kategorie))}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${kontoHtml(b)}${b.typ !== 'umbuchung' && b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}</small></span><span class="amt">${amt(b)}</span></${t}>`; };
+const umTile = (l, sc) => { const um = l.filter(b => b.typ === 'umbuchung'), x = sc === 'spk' ? um.reduce((s, b) => s + (b.nach === 'tr' ? -b.betrag : b.von === 'tr' ? b.betrag : 0), 0) : 0;
+  return kpiTile('um', sc, 'full', `<small><i class="sw b3"></i>Umbuchungen</small><b>${um.length ? eur(um.reduce((s, b) => s + b.betrag, 0)) : '–'}</b><em>${um.length ? `${um.length}× zwischen deinen Konten${Math.abs(x) >= 0.005 ? ` · Saldo mit Trade Republic ${signEur(x)}` : ''}` : 'Keine in diesem Monat'}</em>`); };
+const gespTile = (s, sc) => kpiTile('netto', sc, 'big', `<small>Gespart <span class="hint" style="padding:0">· Einnahmen minus Ausgaben</span></small><b class="${s.spar < 0 ? 'neg' : 'pos'}">${signEur(s.spar)}</b>${s.spar < 0 ? '<em>Mehr ausgegeben als eingenommen</em>' : s.ein > 0 ? `<em>Sparquote ${Math.round(s.spar / s.ein * 100)} %</em>` : ''}`);
 
 const kpiTile = (kind, sc, cls, inner) => `<button class="kpi${cls ? ' ' + cls : ''}" data-act="detail" data-v="${kind}" data-s="${sc}">${inner}</button>`;
 function vDash() {
-  const list = mlist(S.ym).filter(b => !b.konto), s = sums(list), rest = s.ein - s.aus;
+  const list = mlist(S.ym).filter(b => inScope(b, 'spk')), s = sums(list);
   const kats = Object.entries(s.kat).sort((a, b) => b[1] - a[1]);
-  const now = ymOf(today()), tr = Array.from({ length: 12 }, (_, i) => { const ym = ymAdd(now, i - 11); return Object.assign({ ym }, sums(mlist(ym).filter(b => !b.konto))); });
-  const tmax = Math.max(1, ...tr.map(t => Math.max(t.ein, t.aus, t.spar))), h = v => (v / tmax * 100).toFixed(1) + '%';
-  return `${monthHtml('Sparkasse · Girokonto, Tagesgeld &amp; Spartöpfe')}
+  const now = ymOf(today()), tr = Array.from({ length: 12 }, (_, i) => { const ym = ymAdd(now, i - 11); return Object.assign({ ym }, sums(mlist(ym).filter(b => inScope(b, 'spk')))); });
+  const tmax = Math.max(1, ...tr.map(t => Math.max(t.ein, t.aus))), h = v => (v / tmax * 100).toFixed(1) + '%';
+  return `${monthHtml('Sparkasse · Girokonto &amp; Tagesgeld')}
 <div class="kpis">
- ${kpiTile('netto', 'spk', 'big', `<small>Übrig <span class="hint" style="padding:0">· Einnahmen minus Ausgaben</span></small><b class="${rest < 0 ? 'neg' : 'pos'}">${signEur(rest)}</b>${s.spar ? `<em>davon gespart ${eur(s.spar)} · auf dem Girokonto geblieben ${signEur(rest - s.spar)}</em>` : ''}`)}
+ ${gespTile(s, 'spk')}
  ${kpiTile('ein', 'spk', '', `<small><i class="sw b1"></i>Einnahmen</small><b>${eur(s.ein)}</b>`)}
  ${kpiTile('aus', 'spk', '', `<small><i class="sw b2"></i>Ausgaben</small><b>${eur(s.aus)}</b>`)}
- ${kpiTile('spar', 'spk', 'full', `<small><i class="sw b3"></i>Gespart</small><b>${eur(s.spar)}</b>${s.ein > 0 ? `<em>Sparquote ${Math.round(s.spar / s.ein * 100)} %</em>` : ''}`)}
+ ${umTile(list, 'spk')}
 </div>
 <div class="grid">
 <section class="card"><h2>Ausgaben nach Kategorie</h2>${kats.length ? kats.map(([k, v]) => katBar(k, v, s, kats[0][1], 'spk')).join('') : '<p class="empty">Noch keine Ausgaben in diesem Monat.</p>'}</section>
@@ -550,7 +556,7 @@ function katBar(k, v, s, max, sc) {
 }
 function vList() {
   const g = {};
-  for (const b of mlist(S.ym)) { const x = g[b.kategorie] || (g[b.kategorie] = new Set()); if (b.unter) x.add(b.unter); }
+  for (const b of mAll(S.ym)) { if (b.typ === 'umbuchung') continue; const x = g[b.kategorie] || (g[b.kategorie] = new Set()); if (b.unter) x.add(b.unter); }
   const opts = Object.keys(g).sort((a, b) => a.localeCompare(b, 'de')).flatMap(o => [[o, o], ...[...g[o]].sort((a, b) => a.localeCompare(b, 'de')).map(u => [o + SEP + u, '\u00a0\u00a0' + o + SEP + u])]);
   if (F.kat && !opts.some(x => x[0] === F.kat)) opts.push([F.kat, F.kat.endsWith(SEP) ? F.kat + 'ohne Unterkategorie' : F.kat]);
   return `${monthHtml()}
@@ -560,19 +566,28 @@ function vList() {
 function listRows() {
   const q = F.q.trim().toLowerCase();
   const i = F.kat.indexOf(SEP), fo = i < 0 ? F.kat : F.kat.slice(0, i), fu = i < 0 ? null : F.kat.slice(i + SEP.length);
-  const l = sorted(mlist(S.ym)).filter(b => inScope(b, F.konto) && (!F.kat || (b.kategorie === fo && (fu === null || (b.unter || '') === fu))) && (!q || ((b.notiz || '') + ' ' + katLabel(b)).toLowerCase().includes(q)));
+  const l = sorted(F.konto === 'spk' ? mlist(S.ym) : mAll(S.ym)).filter(b => inScope(b, F.konto) && (!F.kat || (b.kategorie === fo && (fu === null || (b.unter || '') === fu))) && (!q || ((b.notiz || '') + ' ' + katLabel(b)).toLowerCase().includes(q)));
   if (!l.length) return '<p class="empty">Keine Buchungen.</p>';
   const dsum = {}; let out = '', day = '';
-  l.forEach(b => { if (b.typ !== 'sparen') dsum[b.datum] = (dsum[b.datum] || 0) + (b.typ === 'einnahme' ? b.betrag : -b.betrag); });
+  l.forEach(b => { if (b.typ !== 'umbuchung') dsum[b.datum] = (dsum[b.datum] || 0) + (b.typ === 'einnahme' ? b.betrag : -b.betrag); });
   for (const b of l) {
-    if (b.datum !== day) { day = b.datum; out += `<div class="day"><span>${dLabel(day)}</span><span>${eur(dsum[day])}</span></div>`; }
+    if (b.datum !== day) { day = b.datum; out += `<div class="day"><span>${dLabel(day)}</span><span>${day in dsum ? eur(dsum[day]) : ''}</span></div>`; }
     out += rowHtml(b);
   }
   return out;
 }
 // ---------- Übersicht über alle Konten ----------
 let trMemo = { src: undefined, v: null };
-const trS = () => { if (trMemo.src !== S.tr) trMemo = { src: S.tr, v: trStats() }; return trMemo.v; };
+let kapC = {};
+const trS = () => { if (trMemo.src !== S.tr) { trMemo = { src: S.tr, v: trStats() }; kapC = {}; } return trMemo.v; };
+// Kapitalerträge aus Trade Republic als (nicht gespeicherte) Einnahmen bzw. Ausgaben: Zinsen, Dividenden, realisierte Gewinne/Verluste
+function kapList(ym) {
+  if (!S.tr) return [];
+  trS();
+  return kapC[ym] || (kapC[ym] = trMonth(ym).kapItems.filter(e => Math.abs(e.v) >= 0.005).map((e, i) => ({ id: `kap-${ym}-${i}`, virt: true, datum: e.d, typ: e.v >= 0 ? 'einnahme' : 'ausgabe',
+    betrag: Math.round(Math.abs(e.v) * 100) / 100, kategorie: e.v >= 0 ? 'Kapitalerträge' : 'Trading-Verluste', notiz: e.n === e.s ? e.n : `${e.n} · ${e.s}`, konto: 'tr', erstellt: '' })));
+}
+const mAll = ym => mlist(ym).concat(kapList(ym));
 // Trade Republic in einem Monat (echtes Datum): Umbuchungen, Papa, Karte, realisierte Gewinne, Zinsen
 function trMonth(ym) {
   const o = { ein: 0, aus: 0, papa: 0, ausgabe: 0, zins: 0, sonst: 0, gains: 0, kap: 0, kapItems: [] };
@@ -589,45 +604,35 @@ function trMonth(ym) {
   return o;
 }
 function flowsHtml(ym) {
-  const giro = mlist(ym).filter(b => !b.konto), t = trMonth(ym), K = S.cfg.konten || {}, out = [];
-  const line = (l, v) => Math.abs(v) >= 0.005 ? `<span>${l}</span><span class="${v < 0 ? 'neg' : 'pos'}">${signEur(v)}</span>` : '';
-  const sum = f => giro.filter(f).reduce((s, b) => s + b.betrag, 0);
-  const ein = sum(b => b.typ === 'einnahme'), aus = sum(b => b.typ === 'ausgabe');
-  let g = line('Einnahmen', ein) + line('Ausgaben', -aus), gn = ein - aus;
-  const pots = [];
-  for (const k of [...new Set(giro.filter(b => b.typ === 'sparen').map(b => b.kategorie))]) {
-    const dep = sum(b => b.typ === 'sparen' && b.kategorie === k && b.betrag > 0), wd = -sum(b => b.typ === 'sparen' && b.kategorie === k && b.betrag < 0);
-    g += line('→ ' + esc(k), -dep) + line('← ' + esc(k), wd); gn += wd - dep;
-    pots.push([k + (K[k] ? '' : ' (Spartopf)'), line('← Girokonto', dep) + line('→ Girokonto', -wd), dep - wd]);
-  }
-  out.push(['Girokonto', g, gn], ...pots);
-  if (S.tr) out.push(['Trade Republic', line('← deine Konten', t.ein) + line('→ deine Konten', t.aus) + line(t.papa < 0 ? 'Rückzahlung an Papa' : 'Von Papa', t.papa) + line('Kartenzahlungen', t.ausgabe)
-    + line('Trading-Ergebnis', t.gains) + line('Zinsen &amp; Dividenden', t.zins) + line('Sonstiges', t.sonst), t.ein + t.aus + t.papa + t.ausgabe + t.gains + t.zins + t.sonst]);
-  return out.map(([n, h, net]) => `<div class="flow"><div class="flow-h"><span>${esc(n)}</span><span class="${net < 0 ? 'neg' : net > 0 ? 'pos' : ''}">${h ? signEur(net) : ''}</span></div>${h ? `<div class="yr-g">${h}</div>` : '<p class="hint">Keine Bewegungen.</p>'}</div>`).join('');
+  const l = mAll(ym), line = (t, v) => Math.abs(v) >= 0.005 ? `<span>${t}</span><span class="${v < 0 ? 'neg' : 'pos'}">${signEur(v)}</span>` : '';
+  const ks = Object.keys(KN).filter(k => k !== 'tr' || S.tr || l.some(b => kOf(b) === 'tr' || b.von === 'tr' || b.nach === 'tr'));
+  const um = (a, z) => l.filter(b => b.typ === 'umbuchung' && b.von === a && b.nach === z).reduce((s, b) => s + b.betrag, 0);
+  return ks.map(k => {
+    const ea = l.filter(b => b.typ !== 'umbuchung' && kOf(b) === k), sum = t => ea.filter(b => b.typ === t).reduce((s, b) => s + b.betrag, 0);
+    const ein = sum('einnahme'), aus = sum('ausgabe');
+    let h = line('Einnahmen', ein) + line('Ausgaben', -aus), net = ein - aus;
+    for (const o of ks) if (o !== k) { const out = um(k, o), inn = um(o, k); h += line('→ ' + KN[o], -out) + line('← ' + KN[o], inn); net += inn - out; }
+    return `<div class="flow"><div class="flow-h"><span>${KN[k]}</span><span class="${net < 0 ? 'neg' : net > 0 ? 'pos' : ''}">${h ? signEur(net) : ''}</span></div>${h ? `<div class="yr-g">${h}</div>` : '<p class="hint">Keine Bewegungen.</p>'}</div>`;
+  }).join('');
 }
 const wzwHtml = () => `<details class="card wzw"><summary><h2>Was zählt wo?</h2><span class="chev">▸</span></summary><dl>
-<dt>Einnahmen</dt><dd>Gehalt, Verkäufe &amp; Co. auf dem Girokonto. Gehalt vom Monatsende zählt für den Folgemonat.</dd>
-<dt>Ausgaben</dt><dd>Alles, was du bezahlst – vom Girokonto und mit der Trade-Republic-Karte. Ausgaben sind Ausgaben, auch große.</dd>
-<dt>Gespart</dt><dd>Was du aufs Tagesgeld oder in einen Spartopf legst, minus Entnahmen. Reines Umparken zwischen deinen Konten zählt nicht.</dd>
-<dt>Kapitalerträge</dt><dd>Realisierte Trading-Gewinne und -Verluste sowie Zinsen auf Trade Republic.</dd>
-<dt>Geld von Papa</dt><dd>Zählt wie dein eigenes Geld: der Eingang als Einnahme, die Rückzahlung später als Ausgabe (über Trade Republic wird beides beim Import automatisch gebucht).</dd>
-<dt>Unterm Strich</dt><dd>Einnahmen + Kapitalerträge − Ausgaben: um so viel ist dein Vermögen im Monat gewachsen, egal ob gespart oder auf dem Girokonto geblieben.</dd>
-<dt>Nicht gezählt</dt><dd>Überweisungen zwischen Girokonto, Tagesgeld und Trade Republic (nur im Geldfluss) und Wertpapierkäufe – das Geld bleibt ja deins.</dd>
+<dt>Einnahmen</dt><dd>Alles, was auf eines deiner Konten dazukommt: Gehalt, Verkäufe, Zinsen, Trading-Gewinne, Geld von Papa. Gehalt vom Monatsende zählt für den Folgemonat.</dd>
+<dt>Ausgaben</dt><dd>Alles, was von deinen Konten weggeht: Einkäufe, Miete, Zahlungen mit der TR-Karte, Trading-Verluste, später auch die Rückzahlung an Papa.</dd>
+<dt>Gespart</dt><dd>Einnahmen minus Ausgaben. Wird automatisch berechnet, du trägst dafür nichts ein.</dd>
+<dt>Umbuchungen</dt><dd>Geld, das du zwischen Girokonto, Tagesgeld und Trade Republic verschiebst. Zählt weder als Einnahme noch als Ausgabe – du siehst nur, wo das Geld hingewandert ist. Überweisungen zwischen Girokonto und Trade Republic legt der TR-Import automatisch an.</dd>
+<dt>Nicht gezählt</dt><dd>Wertpapierkäufe: Das Geld steckt dann in Aktien und bleibt deins. Erst beim Verkauf zählt der Gewinn oder Verlust.</dd>
 </dl></details>`;
 function vAll() {
-  const list = mlist(S.ym), s = sums(list), t = trMonth(S.ym), net = s.ein - s.aus + t.kap;
+  const list = mAll(S.ym), s = sums(list);
   const kats = Object.entries(s.kat).sort((a, b) => b[1] - a[1]);
-  const tiles = [
-    ['ein', `<small><i class="sw b1"></i>Einnahmen</small><b>${eur(s.ein)}</b>`],
-    ['aus', `<small><i class="sw b2"></i>Ausgaben</small><b>${eur(s.aus)}</b>`],
-    ['spar', `<small><i class="sw b3"></i>Gespart</small><b>${eur(s.spar)}</b>`],
-    ['kap', `<small>Kapitalerträge</small><b class="${t.kap < 0 ? 'neg' : t.kap > 0 ? 'pos' : ''}">${signEur(t.kap)}</b><em>Trading &amp; Zinsen</em>`]];
   return `${monthHtml('Alle Konten · Sparkasse &amp; Trade Republic')}
 <div class="kpis">
- ${kpiTile('netto', 'all', 'big', `<small>Unterm Strich <span class="hint" style="padding:0">· Einnahmen + Erträge − Ausgaben</span></small><b class="${net < 0 ? 'neg' : 'pos'}">${signEur(net)}</b>${s.spar ? `<em>davon gespart ${eur(s.spar)}</em>` : ''}`)}
- ${tiles.map(([k, h], i) => kpiTile(k, 'all', i === tiles.length - 1 && tiles.length % 2 ? 'full' : '', h)).join('')}
+ ${gespTile(s, 'all')}
+ ${kpiTile('ein', 'all', '', `<small><i class="sw b1"></i>Einnahmen</small><b>${eur(s.ein)}</b>`)}
+ ${kpiTile('aus', 'all', '', `<small><i class="sw b2"></i>Ausgaben</small><b>${eur(s.aus)}</b>`)}
+ ${umTile(list, 'all')}
 </div>
-<section class="card"><h2>Geldfluss</h2><p class="hint" style="padding-top:0">Je Konto: was reinkam und was rausging – rechts der Saldo des Monats.</p><div class="flows">${flowsHtml(S.ym)}</div></section>
+<section class="card"><h2>Geldfluss</h2><p class="hint" style="padding-top:0">Je Konto: Einnahmen, Ausgaben und Umbuchungen – rechts, wie sich das Konto im Monat dadurch verändert hat.</p><div class="flows">${flowsHtml(S.ym)}</div></section>
 <div class="grid">
 <section class="card"><h2>Ausgaben nach Kategorie</h2>${kats.length ? kats.map(([k, v]) => katBar(k, v, s, kats[0][1], 'all')).join('') : '<p class="empty">Noch keine Ausgaben in diesem Monat.</p>'}</section>
 <section class="card"><h2>Vermögen</h2>${accHtml()}</section>
@@ -637,22 +642,17 @@ ${wzwHtml()}
 }
 // Klick auf eine Kachel: die Einträge dahinter für den gewählten Monat
 const DETAIL = {
-  ein: ['Einnahmen', b => b.typ === 'einnahme'], aus: ['Ausgaben', b => b.typ === 'ausgabe'], spar: ['Gespart', b => b.typ === 'sparen'],
-  netto: ['Unterm Strich', b => b.typ !== 'sparen'], kap: ['Kapitalerträge', () => false]
+  ein: ['Einnahmen', b => b.typ === 'einnahme'], aus: ['Ausgaben', b => b.typ === 'ausgabe'],
+  netto: ['Gespart', b => b.typ !== 'umbuchung'], um: ['Umbuchungen', b => b.typ === 'umbuchung']
 };
 function openDetail(kind, sc) {
   const d = DETAIL[kind]; if (!d) return;
-  const t = trMonth(S.ym), rows = mlist(S.ym).filter(b => inScope(b, sc) && d[1](b));
-  const ext = kind === 'kap' || (kind === 'netto' && sc !== 'spk') ? t.kapItems : [];
-  const signed = ['netto', 'kap'].includes(kind), sv = b => b.typ === 'ausgabe' ? -b.betrag : b.betrag;
-  const total = rows.reduce((x, b) => x + (signed ? sv(b) : b.betrag), 0) + ext.reduce((x, e) => x + e.v, 0);
-  const items = [...rows.map(b => ({ d: b.datum, k: String(b.erstellt || ''), h: rowHtml(b, true) })),
-    ...ext.map(e => ({ d: e.d, k: '', h: `<div class="row"><i class="dot ${e.v >= 0 ? 'b1' : 'b2'}"></i><span class="m"><b>${esc(e.n)}</b><small>${dLabel(e.d)} · <span class="ko tr">Trade Republic</span> · ${esc(e.s)}</small></span><span class="amt">${signEur(e.v)}</span></div>` }))]
-    .sort((a, b) => b.d.localeCompare(a.d) || b.k.localeCompare(a.k));
+  const rows = sorted((sc === 'spk' ? mlist(S.ym) : mAll(S.ym)).filter(b => inScope(b, sc) && d[1](b)));
+  const signed = kind === 'netto', total = rows.reduce((x, b) => x + (signed && b.typ === 'ausgabe' ? -b.betrag : b.betrag), 0);
   sheet = { kind: 'd' };
-  showSheet(`<h2>${kind === 'netto' && sc === 'spk' ? 'Übrig' : d[0]} · ${ymLabel(S.ym)}</h2><p class="hint" style="padding-top:0">${{ spk: 'Sparkasse', tr: 'Trade Republic' }[sc] || 'Alle Konten'} · ${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}</p>
-<div class="det-sum"><span>Summe</span><b class="${signed && total < 0 ? 'neg' : ''}">${signed ? signEur(total) : eur(total)}</b></div>
-<div class="det">${items.length ? items.map(x => x.h).join('') : '<p class="empty" style="padding:10px">Keine Einträge in diesem Monat.</p>'}</div>
+  showSheet(`<h2>${d[0]} · ${ymLabel(S.ym)}</h2><p class="hint" style="padding-top:0">${{ spk: 'Sparkasse', tr: 'Trade Republic' }[sc] || 'Alle Konten'} · ${rows.length} ${rows.length === 1 ? 'Eintrag' : 'Einträge'}</p>
+<div class="det-sum"><span>${kind === 'um' ? 'Verschoben' : 'Summe'}</span><b class="${signed && total < 0 ? 'neg' : ''}">${signed ? signEur(total) : eur(total)}</b></div>
+<div class="det">${rows.length ? rows.map(b => rowHtml(b, true)).join('') : '<p class="empty" style="padding:10px">Keine Einträge in diesem Monat.</p>'}</div>
 <div class="acts"><button type="button" class="btn" data-act="close">Schließen</button></div>`);
 }
 // ---------- Planung: Prognose, Sparverlauf, Einsparpotenziale ----------
@@ -662,7 +662,7 @@ const rules = () => S.dauer.filter(r => r.aktiv !== false);
 // Feste Buchung (nur solange ein aktiver Dauerauftrag existiert) = aus einem Dauerauftrag oder in derselben (Unter-)Kategorie wie ein aktiver Dauerauftrag (z. B. echte Miete aus dem Bankimport)
 const isFixed = b => rules().some(r => b.dauer === r.id || (r.typ === b.typ && r.kategorie === b.kategorie && (!r.unter || r.unter === b.unter)));
 function split(list) {
-  const o = { einnahme: [0, 0], ausgabe: [0, 0], sparen: [0, 0] };
+  const o = { einnahme: [0, 0], ausgabe: [0, 0] };
   for (const b of list) if (o[b.typ]) o[b.typ][isFixed(b) ? 0 : 1] += b.betrag;
   return o;
 }
@@ -685,26 +685,23 @@ function ruleDates(r, from, to) {
 // feste Buchungen + noch kommende Daueraufträge + sonstiges wie im typischen Monat
 function forecast() {
   const t = today(), now = ymOf(t), year = now.slice(0, 4);
-  const past = Array.from({ length: 6 }, (_, i) => ymAdd(now, i - 6)).filter(ym => S.months[ym] && mlist(ym).length).map(ym => sums(mlist(ym).filter(b => !b.konto && !isFixed(b))));
-  // typischer Monat = Median (einzelne große Ausgaben verzerren ihn kaum); Gehalt, Miete usw. werden von Hand gebucht
-  const typ = { einnahme: median(past.map(x => x.ein)), ausgabe: median(past.map(x => x.aus)), sparen: Math.max(0, mean(past.map(x => x.spar))) };
+  const past = Array.from({ length: 6 }, (_, i) => ymAdd(now, i - 6)).filter(ym => S.months[ym] && mlist(ym).length).map(ym => sums(mlist(ym).filter(b => b.typ !== 'umbuchung' && isSpkK(kOf(b)) && !isFixed(b))));
+  // typischer Monat (Sparkasse) = Median – einzelne große Ausgaben verzerren ihn kaum
+  const typ = { einnahme: median(past.map(x => x.ein)), ausgabe: median(past.map(x => x.aus)) };
   const exp = {};
   for (const r of rules()) for (const d of ruleDates(r, t, year + '-12-31')) {
-    const ym = r.folgemonat ? ymAdd(ymOf(d), 1) : ymOf(d), e = exp[ym] || (exp[ym] = { einnahme: 0, ausgabe: 0, sparen: 0 });
+    const ym = r.folgemonat ? ymAdd(ymOf(d), 1) : ymOf(d), e = exp[ym] || (exp[ym] = { einnahme: 0, ausgabe: 0 });
     if (r.typ in e) e[r.typ] += r.betrag;
   }
   const months = [];
-  let cs = 0, cu = 0;
+  let cs = 0;
   for (let i = 1; i <= 12; i++) {
-    const ym = `${year}-${pad(i)}`, l = mlist(ym), fc = ym >= now;
+    const ym = `${year}-${pad(i)}`, l = mAll(ym), fc = ym >= now;
     let v;
-    if (fc) {
-      // im laufenden Monat wird nicht zusätzlich gespart (Sparen passiert direkt nach dem Gehalt, also am Monatsanfang)
-      const sp = split(l), e = exp[ym] || { einnahme: 0, ausgabe: 0, sparen: 0 }, g = k => sp[k][0] + e[k] + (k === 'sparen' && ym === now ? sp[k][1] : Math.max(sp[k][1], typ[k]));
-      v = { ein: g('einnahme'), aus: g('ausgabe'), spar: g('sparen') };
-    } else { const x = sums(l); v = { ein: x.ein, aus: x.aus, spar: x.spar }; }
-    cs += v.spar; cu += v.ein - v.aus - v.spar;
-    months.push(Object.assign({ ym, fc, cs, cu }, v));
+    if (fc) { const sp = split(l), e = exp[ym] || { einnahme: 0, ausgabe: 0 }, g = k => sp[k][0] + e[k] + Math.max(sp[k][1], typ[k]); v = { ein: g('einnahme'), aus: g('ausgabe') }; }
+    else { const x = sums(l); v = { ein: x.ein, aus: x.aus }; }
+    cs += v.ein - v.aus;
+    months.push(Object.assign({ ym, fc, cs }, v));
   }
   return { months, typ, now, year, n: past.length };
 }
@@ -737,34 +734,33 @@ function potentials() {
   return top.concat(rest);
 }
 function chartSvg(m, sel) {
-  const W = 600, H = 210, L = 8, R = 8, T = 18, B = 26, vals = m.flatMap(x => [x.cs, x.cu]);
+  const W = 600, H = 210, L = 8, R = 8, T = 18, B = 26, vals = m.map(x => x.cs);
   const hi = Math.max(1, ...vals), lo = Math.min(0, ...vals), y = v => T + (hi - v) / (hi - lo) * (H - T - B), x = i => L + (i + 0.5) * (W - L - R) / 12;
   const last = m.findIndex(p => p.fc), cut = last < 0 ? 11 : Math.max(0, last - 1);
   const line = (k, from, to) => m.slice(from, to + 1).map((p, i) => `${x(from + i).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ');
   const series = (k, col) => `<polyline points="${line(k, 0, cut)}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>` + (last >= 0 ? `<polyline points="${line(k, cut, 11)}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="5 4"/>` : '') + m.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[k]).toFixed(1)}" r="${i === sel ? 5 : 3.5}" fill="${p.fc ? 'var(--surface)' : col}" stroke="${col}" stroke-width="2"/>`).join('');
   const cw = (W - L - R) / 12;
-  return `<svg class="pchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sparverlauf ${m[0].ym.slice(0, 4)}">
-${m.map((p, i) => `<rect class="hit${i === sel ? ' on' : ''}" x="${(L + i * cw).toFixed(1)}" y="${T - 14}" width="${cw.toFixed(1)}" height="${H - B - T + 14}" rx="6" data-act="psel" data-v="${i}"><title>${MON[i]}: gespart ${eur(p.cs)}, übrig ${eur(p.cu)}${p.fc ? ' (Prognose)' : ''}</title></rect>`).join('')}
+  return `<svg class="pchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gespart ${m[0].ym.slice(0, 4)}, aufsummiert">
+${m.map((p, i) => `<rect class="hit${i === sel ? ' on' : ''}" x="${(L + i * cw).toFixed(1)}" y="${T - 14}" width="${cw.toFixed(1)}" height="${H - B - T + 14}" rx="6" data-act="psel" data-v="${i}"><title>${MON[i]}: im Monat ${signEur(p.ein - p.aus)}, bis dahin ${signEur(p.cs)}${p.fc ? ' (Prognose)' : ''}</title></rect>`).join('')}
 <line class="grid0" x1="${L}" x2="${W - R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>
 <text x="${L}" y="11">${esc(eur(hi).replace(/,\d\d/, ''))}</text>
-${series('cu', 'var(--ink2)')}${series('cs', 'var(--s3)')}
+${series('cs', 'var(--s3)')}
 ${m.map((p, i) => `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle"${i === sel ? ' style="fill:var(--ink);font-weight:600"' : ''}>${MON[i]}</text>`).join('')}
 </svg>`;
 }
 // Kontostände: Anker (Stand + Zeitpunkt) aus config.json, danach jede neue Buchung dazugerechnet
-const accNames = () => ['Girokonto', ...kats('sparen')];
+const accNames = () => ['Girokonto', 'Tagesgeld'], AKEY = { Girokonto: 'giro', Tagesgeld: 'tg' };
 const afterAnchor = (b, k) => { const d = k.seit.slice(0, 10); return b.datum > d || (b.datum === d && new Date(b.erstellt || 0) > new Date(k.seit)); };
 function balances() {
   const K = S.cfg.konten || {}, all = Object.values(S.months).flatMap(m => m.list), t = today(), end = t.slice(0, 4) + '-12-31', f = forecast();
-  const flow = (name, b) => name === 'Girokonto' ? (b.konto ? 0 : b.typ === 'einnahme' ? b.betrag : -b.betrag) : (b.typ === 'sparen' && b.kategorie === name ? b.betrag : 0);
+  const flow = (name, b) => { const k = AKEY[name]; return b.typ === 'umbuchung' ? (b.nach === k ? b.betrag : 0) - (b.von === k ? b.betrag : 0) : kOf(b) === k ? (b.typ === 'einnahme' ? b.betrag : -b.betrag) : 0; };
   // Prognose bis 31.12. nach echtem Datum: kommende Daueraufträge + sonstige Ausgaben/Einnahmen wie im Durchschnitt
   const fut = {}; accNames().forEach(n => fut[n] = 0);
   for (const r of rules()) for (const d of ruleDates(r, t, end)) {
-    fut.Girokonto += r.typ === 'einnahme' ? r.betrag : -r.betrag;
-    if (r.typ === 'sparen' && r.kategorie in fut) fut[r.kategorie] += r.betrag;
+    if (r.typ === 'einnahme' || r.typ === 'ausgabe') fut.Girokonto += r.typ === 'einnahme' ? r.betrag : -r.betrag;
   }
   // je Kalendermonat (echtes Datum): typischer Monat minus schon Gebuchtes
-  const real = all.filter(b => !b.konto && !isFixed(b));
+  const real = all.filter(b => b.typ !== 'umbuchung' && kOf(b) === 'giro' && !isFixed(b));
   for (let ym = ymOf(t); ym <= end.slice(0, 7); ym = ymAdd(ym, 1)) {
     const got = typ => real.filter(b => b.typ === typ && ymOf(b.datum) === ym).reduce((s, b) => s + b.betrag, 0);
     fut.Girokonto += Math.max(0, f.typ.einnahme - got('einnahme')) - Math.max(0, f.typ.ausgabe - got('ausgabe'));
@@ -784,7 +780,7 @@ function accHtml() {
 ${a.filter(x => x.has || x.n === 'Girokonto').map(x => `<span class="n">${esc(x.n)}</span>${x.has ? `<span>${eur(x.now)}</span><span>${eur(x.end)}</span>` : '<span class="hint">–</span><span class="hint">–</span>'}`).join('')}
 <span class="n${S.tr ? '' : ' sum'}">${S.tr ? 'Sparkasse zusammen' : 'Zusammen'}</span><span class="${S.tr ? '' : 'sum'}">${eur(sum('now'))}</span><span class="${S.tr ? '' : 'sum'}">${eur(sum('end'))}</span>
 ${S.tr ? (() => { const t = trS(), v = t.cash + t.inv; return `<span class="n">Trade Republic</span><span>${eur(v)}</span><span>${eur(v)}</span><span class="n sum">Vermögen gesamt</span><span class="sum">${eur(sum('now') + v)}</span><span class="sum">${eur(sum('end') + v)}</span>`; })() : ''}</div>
-<p class="note">Stand vom ${dLabel(seit.slice(0, 10))}, seitdem mit deinen Buchungen fortgeschrieben. Die Prognose rechnet je Kalendermonat mit einem typischen Monat (Gehalt und Ausgaben wie zuletzt, auch das Gehalt Ende Dezember) abzüglich schon Gebuchtem. Depotkurse und Zinsen ändern sich nicht von selbst – ab und zu aktualisieren.</p>
+<p class="note">Stand vom ${dLabel(seit.slice(0, 10))}, seitdem mit deinen Buchungen und Umbuchungen fortgeschrieben. Die Prognose rechnet je Kalendermonat mit einem typischen Monat (Gehalt und Ausgaben wie zuletzt, auch das Gehalt Ende Dezember) abzüglich schon Gebuchtem. Depotkurse und Zinsen ändern sich nicht von selbst – ab und zu aktualisieren.</p>
 <button class="btn wide" data-act="konten">Kontostände aktualisieren</button>`;
 }
 function openKonten() {
@@ -838,6 +834,14 @@ const papaCut = () => (S.cfg.papa || []).filter(p => (p.zurueck || []).reduce((s
 function papaBooking(r) {
   const v = trAmt(r);
   return { id: 'tr-' + r.id, datum: r.d, typ: v >= 0 ? 'einnahme' : 'ausgabe', betrag: Math.round(Math.abs(v) * 100) / 100, kategorie: 'Sonstiges', notiz: v >= 0 ? 'Von Papa' : 'Rückzahlung an Papa', konto: 'tr', erstellt: r.ts };
+}
+// Überweisung zwischen Trade Republic und einem eigenen Konto (IBAN aus config.iban; ohne IBAN = Girokonto) → Umbuchung
+function trOwnBooking(r) {
+  const v = trAmt(r), iban = ((r.desc || '').match(/DE\d{20}/) || [])[0], ib = S.cfg.iban || {};
+  const k = !iban ? 'giro' : Object.keys(ib).find(x => ib[x] === iban);
+  const b = { id: 'tr-' + r.id, datum: r.d, betrag: Math.round(Math.abs(v) * 100) / 100, erstellt: r.ts };
+  return k ? Object.assign(b, { typ: 'umbuchung', von: v < 0 ? 'tr' : k, nach: v < 0 ? k : 'tr', notiz: '' })
+    : Object.assign(b, { typ: v < 0 ? 'ausgabe' : 'einnahme', kategorie: 'Sonstiges', notiz: `Überweisung ${v < 0 ? 'an' : 'von'} ${iban}`, konto: 'tr' });
 }
 function trBooking(r) {
   const n = (r.n || r.cp || '').trim(), lc = (n + ' ' + (r.desc || '')).toLowerCase(), m = String(r.mcc || ''), fx = r.oc && r.oc !== 'EUR';
@@ -927,35 +931,36 @@ async function trImport(file) {
   });
   const cutD = papaCut(), exp = fresh.filter(r => trKind(r) === 'ausgabe').map(trBooking).filter(b => b.betrag > 0)
     .concat(fresh.filter(r => trKind(r) === 'papa' && r.d > cutD).map(papaBooking));
+  // schon von Hand eingetragene Umbuchung (gleicher Betrag, gleiche Richtung, ±3 Tage) nicht doppelt anlegen
+  const allB = Object.values(S.months).flatMap(m => m.list), dup = b => b.typ === 'umbuchung' && allB.some(x => x.typ === 'umbuchung' && x.id !== b.id && x.von === b.von && x.nach === b.nach && Math.abs(x.betrag - b.betrag) < 0.005 && Math.abs(new Date(x.datum) - new Date(b.datum)) <= 3 * 864e5);
+  exp.push(...fresh.filter(r => trKind(r) === 'ein' || trKind(r) === 'aus').map(trOwnBooking).filter(b => b.betrag > 0 && !dup(b)));
   exp.forEach(b => enqueue({ t: 'set', ym: bm(b), b }));
   toast(added ? `${added} neue Buchungen eingelesen${exp.length ? `, davon ${exp.length} ins Haushaltsbuch` : ''}` : 'Keine neuen Buchungen');
 }
 function vPlan() {
   const f = forecast(), m = f.months, cur = m.find(p => p.ym === f.now) || m[11], dec = m[11];
   const sel = F.psel != null ? F.psel : m.findIndex(p => p.ym === f.now), p = m[Math.max(0, sel)];
-  const curU = cur.ein - cur.aus - cur.spar, pots = potentials();
+  const curG = cur.ein - cur.aus, pots = potentials(), mn = MON[+f.now.slice(5) - 1];
   return `<section class="card"><h2>Prognose</h2>
 <div class="kpis" style="margin-bottom:0">
- <div class="kpi big"><small>Ende ${MON[+f.now.slice(5) - 1]} voraussichtlich übrig</small><b class="${curU < 0 ? 'neg' : ''}">${eur(curU)}</b></div>
- <div class="kpi"><small><i class="sw b3"></i>Gespart ${f.year}</small><b>${eur(dec.cs)}</b></div>
- <div class="kpi"><small><i class="sw" style="background:var(--ink2)"></i>Übrig ${f.year}</small><b class="${dec.cu < 0 ? 'neg' : ''}">${eur(dec.cu)}</b></div>
- <div class="kpi full"><small>Bis 31.12. zusammen mehr als zu Jahresbeginn</small><b class="${dec.cs + dec.cu < 0 ? 'neg' : ''}">${eur(dec.cs + dec.cu)}</b></div>
+ <div class="kpi big"><small>${mn} voraussichtlich gespart</small><b class="${curG < 0 ? 'neg' : ''}">${signEur(curG)}</b></div>
+ <div class="kpi"><small><i class="sw b3"></i>${f.year} bis Ende ${mn}</small><b class="${cur.cs < 0 ? 'neg' : ''}">${signEur(cur.cs)}</b></div>
+ <div class="kpi"><small><i class="sw b3"></i>${f.year} bis 31.12.</small><b class="${dec.cs < 0 ? 'neg' : ''}">${signEur(dec.cs)}</b></div>
 </div></section>
 <section class="card"><h2>Kontostände</h2>${accHtml()}</section>
-<section class="card"><h2>Sparverlauf ${f.year}</h2>${chartSvg(m, sel)}
-<div class="pinfo"><b>${ymLabel(p.ym)}${p.fc ? ' (Prognose)' : ''}:</b> gespart ${eur(p.cs)} · übrig ${eur(p.cu)} <span class="hint">(bis dahin)</span></div>
-<div class="legend"><span><i class="ln" style="color:var(--s3)"></i>Gespart</span><span><i class="ln" style="color:var(--ink2)"></i>Übrig auf dem Konto</span><span><i class="ln d" style="color:var(--ink2)"></i>Prognose</span></div>
-<p class="note">Annahme ab jetzt: Einnahmen ${eur(f.typ.einnahme)} (typischer Monat), Ausgaben vom Girokonto ${eur(f.typ.ausgabe)} im Monat (typischer Monat der letzten ${f.n} Monate), Sparen ${eur(f.typ.sparen)} pro Folgemonat${rules().length ? ', dazu deine Daueraufträge' : ''}. Bereits Gebuchtes zählt mit.</p></section>
+<section class="card"><h2>Gespart ${f.year}</h2>${chartSvg(m, sel)}
+<div class="pinfo"><b>${ymLabel(p.ym)}${p.fc ? ' (Prognose)' : ''}:</b> im Monat ${signEur(p.ein - p.aus)} · bis dahin ${signEur(p.cs)}</div>
+<div class="legend"><span><i class="ln" style="color:var(--s3)"></i>Gespart, aufsummiert</span><span><i class="ln d" style="color:var(--s3)"></i>Prognose</span></div>
+<p class="note">Gespart = Einnahmen minus Ausgaben aller Konten. Annahme ab jetzt: Einnahmen ${eur(f.typ.einnahme)} und Ausgaben ${eur(f.typ.ausgabe)} im Monat (typischer Monat der letzten ${f.n} Monate auf der Sparkasse)${rules().length ? ', dazu deine Daueraufträge' : ''}. Bereits Gebuchtes zählt mit.</p></section>
 <section class="card"><h2>Einsparpotenziale</h2>${pots.length ? pots.map(x => `<div class="pot"><div class="pot-h"><span>${esc(x.t)}</span><span>${x.top ? '' : '≈ '}${eur(x.v)} <small style="display:inline">${x.lbl}</small></span></div><small>${esc(x.d)}</small></div>`).join('') : '<p class="empty">Noch zu wenig Daten für Vorschläge.</p>'}
 <p class="note">Grundlage: deine Buchungen der letzten 12 Monate ohne Fixkosten.</p></section>
 <div id="dauer">${vDauer()}</div>`;
 }
 function vDauer() {
   const fix = t => S.dauer.filter(r => r.aktiv !== false && r.typ === t).reduce((s, r) => s + r.betrag * (PRO_MONAT[r.intervall] || 0), 0);
-  return `<div class="kpis duo">
+  return `<div class="kpis">
  <div class="kpi"><small><i class="sw b1"></i>Feste Einnahmen / Monat</small><b>${eur(fix('einnahme'))}</b></div>
  <div class="kpi"><small><i class="sw b2"></i>Feste Ausgaben / Monat</small><b>${eur(fix('ausgabe'))}</b></div>
- <div class="kpi full"><small><i class="sw b3"></i>Festes Sparen / Monat</small><b>${eur(fix('sparen'))}</b></div>
 </div>
 <section class="card"><h2>Daueraufträge</h2>${S.dauer.length ? S.dauer.map(r => { const n = nextDue(r); return `<button class="row" data-act="dedit" data-v="${esc(r.id)}"><i class="dot ${DOT[r.typ] || 'b2'}"></i><span class="m"><b>${esc(r.name)}</b><small>${INTERVALLE[r.intervall] || ''}${r.folgemonat ? ' für Folgemonat' : ''} · ${r.aktiv === false ? 'pausiert' : n ? 'nächste Buchung ' + dLabel(n) : 'beendet'}</small></span><span class="amt">${amt(r)}</span></button>`; }).join('') : '<p class="empty">Noch keine Daueraufträge. Miete, Gehalt oder Abos werden damit automatisch gebucht.</p>'}
 <button class="btn pri wide" data-act="dnew">Dauerauftrag anlegen</button></section>`;
@@ -966,7 +971,6 @@ function vSet() {
   const q = S.queue.length;
   return `<section class="card"><h2>Kategorien für Ausgaben</h2>${kl('ausgabe')}</section>
 <section class="card"><h2>Kategorien für Einnahmen</h2>${kl('einnahme')}</section>
-<section class="card"><h2>Sparziele</h2>${kl('sparen')}</section>
 <section class="card"><h2>Daten</h2><button class="btn wide" data-act="csv">Alle Buchungen als CSV exportieren</button>${q ? `<p class="hint">${q} ${q === 1 ? 'Änderung wartet' : 'Änderungen warten'} auf Übertragung.</p><button class="btn del wide" data-act="dropQueue">Wartende Änderungen verwerfen</button>` : ''}</section>
 <section class="card"><h2>Verbindung</h2><p class="hint">Repo: ${esc(S.repo)}</p><div class="acts"><button class="btn" data-act="token">Token ändern</button><button class="btn del" data-act="logout">Abmelden</button></div></section>`;
 }
@@ -985,7 +989,7 @@ function showSheet(html) {
   el.classList.add('open');
 }
 function closeSheet() { sheet = null; const el = $('#sheet'); el.classList.remove('open'); el.innerHTML = ''; }
-const segHtml = () => `<div class="seg">${TYPEN.map(([v, l]) => `<button type="button" data-act="typ" data-v="${v}" class="${sheet.typ === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const segHtml = () => `<div class="seg">${TYPEN.filter(([v]) => sheet.kind !== 'd' || v !== 'umbuchung').map(([v, l]) => `<button type="button" data-act="typ" data-v="${v}" class="${sheet.typ === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 // Kategorie-Auswahl: Suche mit „Neu anlegen“, Oberkategorien nach Häufigkeit, darunter die Unterkategorien
 const pickBox = () => `<label for="k-q">Kategorie</label><input type="search" id="k-q" placeholder="Kategorie suchen oder neu anlegen …" autocomplete="off" enterkeyhint="done"><div id="f-kat">${pickHtml()}</div>`;
 function pickHtml() {
@@ -1010,35 +1014,34 @@ function pickHtml() {
   if (sheet.auto && sheet.kat) h += `<p class="hint">Vorschlag anhand deiner Eingabe – antippen zum Ändern.</p>`;
   return h;
 }
-const repick = () => { $('#f-kat').innerHTML = pickHtml(); if (sheet.kind === 'b') updNext(); };
+const repick = () => { if (sheet.typ === 'umbuchung') return; $('#f-kat').innerHTML = pickHtml(); if (sheet.kind === 'b') updNext(); };
 function applySuggest() {
-  if (sheet.katTouched) return;
+  if (sheet.katTouched || sheet.typ === 'umbuchung') return;
   const el = $(sheet.kind === 'b' ? '#f-notiz' : '#d-name'), sg = el ? suggest(sheet.typ, el.value) : null;
   sheet.kat = sg ? sg.o : null; sheet.unter = sg ? sg.u : ''; sheet.auto = !!sg;
 }
 const setKat = (o, u) => { sheet.kat = o; sheet.unter = u || ''; sheet.auto = false; sheet.katTouched = true; sheet.q = ''; const k = $('#k-q'); if (k) k.value = ''; repick(); };
+const kOpts = sel => Object.entries(KN).map(([k, n]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${n}</option>`).join('');
 function openB(o) {
   const b = o || { typ: 'ausgabe', datum: S.ym === ymOf(today()) ? today() : S.ym + '-01' };
-  sheet = { kind: 'b', orig: o, typ: b.typ, kat: o ? o.kategorie : null, unter: o ? o.unter || '' : '', q: '', auto: false, katTouched: !!o, touched: !!o };
+  sheet = { kind: 'b', orig: o, typ: b.typ, kat: o ? o.kategorie || null : null, unter: o ? o.unter || '' : '', q: '', auto: false, katTouched: !!o, touched: !!o };
+  const um = b.typ === 'umbuchung';
   showSheet(`<form data-form="b"><h2>${o ? 'Buchung bearbeiten' : 'Neue Buchung'}</h2><div id="f-seg">${segHtml()}</div>
 <input type="text" id="f-betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Betrag in Euro" value="${o ? fmtIn(o.betrag) : ''}">
-<p class="hint" id="f-hint"${b.typ === 'sparen' ? '' : ' hidden'}>Geld, das du weglegst. Für eine Entnahme ein Minus vor den Betrag setzen.</p>
-<label for="f-notiz">Wofür? (optional)</label><input type="text" id="f-notiz" maxlength="80" placeholder="z. B. Edeka, Friseur, Tanken" value="${esc(b.notiz || '')}" autocomplete="off">
-${pickBox()}
+<div id="f-um"${um ? '' : ' hidden'}><div class="two"><div><label for="f-von">Von</label><select id="f-von">${kOpts(b.von || 'giro')}</select></div><div><label for="f-nach">Nach</label><select id="f-nach">${kOpts(b.nach || 'tr')}</select></div></div>
+<p class="hint">Geld zwischen deinen Konten verschieben – zählt weder als Einnahme noch als Ausgabe.</p></div>
+<label for="f-notiz">Wofür? (optional)</label><input type="text" id="f-notiz" maxlength="80" placeholder="${um ? 'z. B. für Bali' : 'z. B. Edeka, Friseur, Tanken'}" value="${esc(b.notiz || '')}" autocomplete="off">
+<div id="f-ea"${um ? ' hidden' : ''}>${pickBox()}
+<label for="f-konto">Konto</label><select id="f-konto">${kOpts(kOf(b))}</select></div>
 <label for="f-datum">Datum</label><input type="date" id="f-datum" value="${esc(b.datum)}" required>
-<label class="check"><input type="checkbox" id="f-next"${o && o.monat && o.monat !== ymOf(o.datum) ? ' checked' : ''}> <span id="f-nextl"></span></label>
-<p class="hint">Gehalt am Monatsende und das Sparen danach gehören zum Folgemonat. Wird automatisch vorgeschlagen.</p>
+<div id="f-nextw"${um ? ' hidden' : ''}><label class="check"><input type="checkbox" id="f-next"${o && o.monat && o.monat !== ymOf(o.datum) ? ' checked' : ''}> <span id="f-nextl"></span></label>
+<p class="hint">Gehalt am Monatsende gehört zum Folgemonat. Wird automatisch vorgeschlagen.</p></div>
 <div class="acts">${o ? '<button type="button" class="btn del" data-act="delB">Löschen</button>' : ''}<button type="button" class="btn" data-act="close">Abbrechen</button><button class="btn pri">Speichern</button></div></form>`);
   updNext();
   if (!o) $('#f-betrag').focus();
 }
-// Gehalt ab dem 15. und Sparen nach dem Gehaltseingang zählen für den Folgemonat
-function autoNext(typ, kat, datum) {
-  if (typ === 'einnahme') return kat === 'Gehalt' && +datum.slice(8) >= 15;
-  if (typ !== 'sparen') return false;
-  const m = ymOf(datum), self = sheet.orig ? sheet.orig.id : '';
-  return [m, ymAdd(m, 1)].some(y => mlist(y).some(x => x.typ === 'einnahme' && x.kategorie === 'Gehalt' && ymOf(x.datum) === m && bm(x) !== m && x.datum <= datum && x.id !== self));
-}
+// Gehalt ab dem 15. zählt für den Folgemonat
+const autoNext = (typ, kat, datum) => typ === 'einnahme' && kat === 'Gehalt' && +datum.slice(8) >= 15;
 function updNext() {
   const d = $('#f-datum').value, cb = $('#f-next');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
@@ -1060,15 +1063,23 @@ ${o ? '' : '<p class="hint">Liegt die erste Buchung in der Vergangenheit, werden
 }
 const FORM = {
   b() {
-    const o = sheet.orig, betrag = parseAmt($('#f-betrag').value, sheet.typ === 'sparen'), datum = $('#f-datum').value;
+    const o = sheet.orig, um = sheet.typ === 'umbuchung', betrag = parseAmt($('#f-betrag').value), datum = $('#f-datum').value;
     if (isNaN(betrag)) { toast('Bitte einen Betrag eingeben'); $('#f-betrag').focus(); return; }
-    if (!sheet.kat) return toast('Bitte eine Kategorie wählen');
+    if (!um && !sheet.kat) return toast('Bitte eine Kategorie wählen');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return toast('Bitte ein Datum wählen');
-    const b = { id: o ? o.id : uid(), datum, typ: sheet.typ, betrag, kategorie: sheet.kat, notiz: $('#f-notiz').value.trim() };
-    if (sheet.unter) b.unter = sheet.unter;
-    if ($('#f-next').checked) b.monat = ymAdd(ymOf(datum), 1);
-    if (o && o.dauer) b.dauer = o.dauer;
-    if (o && o.konto) b.konto = o.konto;
+    const id = o ? o.id : uid(), notiz = $('#f-notiz').value.trim();
+    let b;
+    if (um) {
+      const von = $('#f-von').value, nach = $('#f-nach').value;
+      if (von === nach) return toast('Von und Nach müssen verschiedene Konten sein');
+      b = { id, datum, typ: 'umbuchung', betrag, von, nach, notiz };
+    } else {
+      b = { id, datum, typ: sheet.typ, betrag, kategorie: sheet.kat, notiz };
+      if (sheet.unter) b.unter = sheet.unter;
+      if ($('#f-next').checked) b.monat = ymAdd(ymOf(datum), 1);
+      if (o && o.dauer) b.dauer = o.dauer;
+      if ($('#f-konto').value !== 'giro') b.konto = $('#f-konto').value;
+    }
     b.erstellt = o && o.erstellt || new Date().toISOString();
     closeSheet();
     const ym = bm(b);
@@ -1137,9 +1148,9 @@ async function exportCsv() {
   const yms = [...new Set(Object.keys(S.index).concat(Object.keys(S.months)))].sort();
   if (!(await online(() => Promise.all(yms.map(ensureMonth))))) return;
   const safe = s => /^[=+\-@]/.test(s) ? "'" + s : s;
-  const rows = [['Datum', 'Typ', 'Kategorie', 'Unterkategorie', 'Betrag', 'Notiz', 'Zählt für']];
+  const rows = [['Datum', 'Typ', 'Kategorie', 'Unterkategorie', 'Betrag', 'Notiz', 'Zählt für', 'Konto']];
   for (const ym of yms) for (const b of sorted(mlist(ym)).reverse())
-    rows.push([b.datum, { einnahme: 'Einnahme', sparen: 'Sparen' }[b.typ] || 'Ausgabe', safe(b.kategorie), safe(b.unter || ''), fmtIn(b.typ === 'einnahme' ? b.betrag : -b.betrag), safe(b.notiz || ''), bm(b)]);
+    rows.push([b.datum, { einnahme: 'Einnahme', umbuchung: 'Umbuchung' }[b.typ] || 'Ausgabe', safe(b.typ === 'umbuchung' ? `${KN[b.von]} → ${KN[b.nach]}` : b.kategorie), safe(b.unter || ''), fmtIn(b.typ === 'ausgabe' ? -b.betrag : b.betrag), safe(b.notiz || ''), bm(b), b.typ === 'umbuchung' ? '' : KN[kOf(b)]]);
   const text = '﻿' + rows.map(r => r.map(c => /[";\r\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
@@ -1168,7 +1179,7 @@ const ACT = {
   new() { openB(); },
   edit(v) { const b = mlist(S.ym).find(x => x.id === v); if (b) openB(b); },
   close() { closeSheet(); },
-  typ(v) { sheet.typ = v; sheet.kat = null; sheet.unter = ''; sheet.katTouched = false; applySuggest(); $('#f-seg').innerHTML = segHtml(); const hi = $('#f-hint'); if (hi) hi.hidden = v !== 'sparen'; repick(); },
+  typ(v) { sheet.typ = v; sheet.kat = null; sheet.unter = ''; sheet.katTouched = false; $('#f-seg').innerHTML = segHtml(); if (sheet.kind === 'b') { const um = v === 'umbuchung'; $('#f-um').hidden = !um; $('#f-ea').hidden = um; $('#f-nextw').hidden = um; $('#f-notiz').placeholder = um ? 'z. B. für Bali' : 'z. B. Edeka, Friseur, Tanken'; } applySuggest(); repick(); },
   kat(v) { setKat(v, ''); },
   unter(v) { setKat(sheet.kat, sheet.unter === v ? '' : v); },
   pick(v) { const i = v.indexOf(SEP); setKat(v.slice(0, i), v.slice(i + SEP.length)); },
