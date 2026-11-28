@@ -80,6 +80,22 @@ nav .add span,nav .lg{display:none}
 .pot-h span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 .pot small{display:block;color:var(--ink2);font-size:13px;margin-top:2px}
 .note{font-size:12px;color:var(--ink2);margin-top:10px}
+.yr{padding:10px 0;border-bottom:1px solid var(--line)}
+.yr:last-child{border-bottom:0}
+.yr-h{display:flex;justify-content:space-between;font-weight:600;margin-bottom:4px}
+.yr-g{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.yr-g span:nth-child(even){text-align:right;color:var(--ink)}
+.pos{color:var(--s3)}
+.dv{display:grid;grid-template-columns:44px 1fr 1fr 92px;align-items:center;gap:0 6px;font-size:13px;padding:3px 0;font-variant-numeric:tabular-nums}
+.dv i{display:block;height:10px}
+.dv .l{display:flex;justify-content:flex-end;border-right:1px solid var(--line)}
+.dv .l i{background:var(--bad);border-radius:3px 0 0 3px}
+.dv .r i{background:var(--s3);border-radius:0 3px 3px 0}
+.dv b{text-align:right;font-weight:500}
+.papa{padding:10px 0;border-bottom:1px solid var(--line)}
+.papa:last-of-type{border-bottom:0}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--ink2);margin-left:6px}
+.tag.ok{color:var(--s3)}
 .acc{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;align-items:baseline;font-variant-numeric:tabular-nums}
 .acc .h{font-size:12px;color:var(--ink2);text-align:right}
 .acc .h:first-child{text-align:left}
@@ -183,7 +199,7 @@ const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Ok
 const ICON = {
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', plus: 'M12 5v14M5 12h14',
   repeat: 'M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3', set: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
-  sync: 'M21 12a9 9 0 11-3-6.7M21 3v6h-6', trend: 'M3 17l6-6 4 4 8-8M14 7h7v7', left: 'M15 18l-6-6 6-6', right: 'M9 18l6-6-6-6' };
+  sync: 'M21 12a9 9 0 11-3-6.7M21 3v6h-6', trend: 'M3 17l6-6 4 4 8-8M14 7h7v7', tr: 'M3 7h18v13H3zM16 13.5h2M6 7l2-4h8l2 4', left: 'M15 18l-6-6 6-6', right: 'M9 18l6-6-6-6' };
 
 // ---------- Helfer ----------
 const $ = s => document.querySelector(s);
@@ -217,7 +233,7 @@ const S = {
   token: LS.get('token', ''), repo: LS.get('repo', DEFAULT_REPO), cfg: LS.get('cfg', DEF_CFG),
   months: LS.get('months', {}),   // 'JJJJ-MM' -> { sha, list }
   index: LS.get('index', {}),     // 'JJJJ-MM' -> sha auf GitHub
-  dauer: LS.get('dauer', []), queue: LS.get('queue', []),
+  dauer: LS.get('dauer', []), queue: LS.get('queue', []), tr: LS.get('tr', null),
   view: 'dash', ym: ymOf(today()), busy: 0, err: '', lastSync: 0
 };
 const F = { q: '', kat: '', open: '', psel: null };
@@ -351,7 +367,8 @@ async function sync() {
   if (S.queue.length && !(await flush())) return;
   S.busy++; renderStatus();
   try {
-    const [cfg, files, dauer] = await Promise.all([readFile('config.json'), gh('daten').catch(e => { if (e.status === 404) return []; throw e; }), readFile('dauer.json')]);
+    const [cfg, files, dauer, tr] = await Promise.all([readFile('config.json'), gh('daten').catch(e => { if (e.status === 404) return []; throw e; }), readFile('dauer.json'), readFile('trade_republic.json')]);
+    S.tr = tr ? tr.data : null; LS.set('tr', S.tr);
     if (!cfg) { const e = new Error('404'); e.status = 404; throw e; }
     S.cfg = cfg.data; S.dauer = dauer ? dauer.data : [];
     LS.set('cfg', S.cfg); LS.set('dauer', S.dauer);
@@ -417,10 +434,11 @@ function render() {
  <button data-act="view" data-v="list">${ic('list')}<span>Buchungen</span></button>
  <button class="add" data-act="new" aria-label="Neue Buchung">${ic('plus')}<span>Neue Buchung</span></button>
  <button data-act="view" data-v="dauer">${ic('trend')}<span class="sm">Planung</span><span class="lg">Planung</span></button>
+ <button data-act="view" data-v="tr">${ic('tr')}<span class="sm">TR</span><span class="lg">Trade Republic</span></button>
  <button data-act="view" data-v="set">${ic('set')}<span class="sm">Mehr</span><span class="lg">Einstellungen</span></button>
 </nav>
 <main id="view"></main>`;
-  $('#view').innerHTML = ({ dash: vDash, list: vList, dauer: vPlan, set: vSet })[S.view]();
+  $('#view').innerHTML = ({ dash: vDash, list: vList, dauer: vPlan, tr: vTR, set: vSet })[S.view]();
   document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
   renderStatus();
 }
@@ -606,7 +624,8 @@ function accHtml() {
   const seit = h.map(x => x.seit).sort()[0];
   return `<div class="acc"><span class="h">Konto</span><span class="h">Heute</span><span class="h">31.12.</span>
 ${a.map(x => `<span class="n">${esc(x.n)}</span>${x.has ? `<span>${eur(x.now)}</span><span>${eur(x.end)}</span>` : '<span class="hint">–</span><span class="hint">–</span>'}`).join('')}
-<span class="n sum">Zusammen</span><span class="sum">${eur(sum('now'))}</span><span class="sum">${eur(sum('end'))}</span></div>
+<span class="n sum">Zusammen</span><span class="sum">${eur(sum('now'))}</span><span class="sum">${eur(sum('end'))}</span>
+${S.tr ? (() => { const t = trStats(), v = t.cash + t.inv; return `<span class="n hint">Trade Republic (separat)</span><span class="hint">${eur(v)}</span><span class="hint">${eur(v)}</span>`; })() : ''}</div>
 <p class="note">Stand vom ${dLabel(seit.slice(0, 10))}, seitdem mit deinen Buchungen fortgeschrieben. Die Prognose enthält kommende Daueraufträge (auch ein Gehalt Ende Dezember, das schon für Januar zählt) und sonstige Ausgaben wie im Durchschnitt. Depotkurse und Zinsen ändern sich nicht von selbst – ab und zu aktualisieren.</p>
 <button class="btn wide" data-act="konten">Kontostände aktualisieren</button>`;
 }
@@ -616,6 +635,108 @@ function openKonten() {
   showSheet(`<form data-form="konten"><h2>Kontostände</h2><p class="hint">Aktuellen Stand laut Bank eintragen. Leer lassen = unverändert.</p>
 ${a.map((x, i) => `<label for="k-${i}">${esc(x.n)}</label><input type="text" id="k-${i}" data-n="${esc(x.n)}" inputmode="decimal" placeholder="${x.has ? fmtIn(x.now) : 'z. B. 1.234,56'}" autocomplete="off">`).join('')}
 <div class="acts"><button type="button" class="btn" data-act="close">Abbrechen</button><button class="btn pri">Speichern</button></div></form>`);
+}
+// ---------- Trade Republic ----------
+const trAmt = r => (r.a || 0) + (r.fee || 0) + (r.tax || 0);
+function trKind(r) {
+  const who = ((r.cp || '') + ' ' + (r.desc || '')).toLowerCase();
+  if (who.includes('gerold busch')) return 'papa';
+  if (r.cat === 'TRADING' || ['IPO_SUBSCRIPTION', 'TAX_OPTIMIZATION', 'SEC_ACCOUNT'].includes(r.ty)) return 'trade';
+  if (r.ty === 'INTEREST_PAYMENT' || r.ty === 'DIVIDEND') return 'zins';
+  if (/INBOUND$/.test(r.ty) && r.ty !== 'TRANSFER_DIRECT_DEBIT_INBOUND') return who.includes('lennart') || r.ty === 'CUSTOMER_INBOUND' ? 'ein' : 'sonst';
+  if (/OUTBOUND/.test(r.ty)) return who.includes('lennart') || !r.cp ? 'aus' : 'ausgabe';
+  return 'ausgabe';
+}
+const MCC = { 6011: 'Bargeld am Automaten', 4722: 'Reisebuchungen', 3858: 'Hotel', 7011: 'Hotel', 5411: 'Lebensmittel', 5541: 'Tanken', 7230: 'Friseur', 5812: 'Restaurant', 5814: 'Restaurant',
+  5942: 'Hobby & Bücher', 5941: 'Sport', 5651: 'Kleidung', 7996: 'Freizeit', 7922: 'Freizeit', 5964: 'Shopping', 5399: 'Shopping', 5817: 'Digitales', 9399: 'Behörden' };
+const trSpendCat = r => r.mcc ? MCC[r.mcc] || 'Sonstiges' : r.ty === 'TRANSFER_DIRECT_DEBIT_INBOUND' ? 'PayPal-Zahlungen' : /check24|hotel/i.test(r.cp || '') ? 'Hotel' : r.ty === 'CARD_ORDERING_FEE' ? 'Gebühren' : 'Sonstiges';
+// Auswertung: Kontostand, Positionen zum Einstandswert, realisierte Gewinne (Durchschnittskosten) je Jahr und Wertpapier
+function trStats() {
+  const rows = [...(S.tr || [])].sort((a, b) => a.ts.localeCompare(b.ts)), pos = {}, yr = {}, sym = {}, spend = {};
+  let cash = 0;
+  const Y = y => yr[y] || (yr[y] = { ein: 0, aus: 0, papa: 0, trade: 0, zins: 0, ausgabe: 0, sonst: 0, end: 0 });
+  for (const r of rows) {
+    const v = trAmt(r), k = trKind(r), y = Y(r.d.slice(0, 4));
+    cash += v;
+    if (k === 'trade') {
+      const key = r.n || r.sym || 'Sonstiges', p = pos[key] || (pos[key] = { sh: 0, cost: 0 });
+      if (r.ty === 'SELL' && r.sh < 0) {
+        const q = -r.sh, avg = p.sh > 1e-9 ? p.cost / p.sh : 0, g = v - avg * q;
+        p.sh -= q; p.cost -= avg * q; y.trade += g; sym[key] = (sym[key] || 0) + g;
+      } else if (r.ty === 'BUY' || r.ty === 'IPO_SUBSCRIPTION') { p.sh += r.sh > 0 ? r.sh : 0; p.cost -= v; }
+      else { y.trade += v; sym['Steuererstattungen'] = (sym['Steuererstattungen'] || 0) + v; }
+    } else {
+      y[k] += v;
+      if (k === 'ausgabe') { const c = trSpendCat(r), s = spend[r.d.slice(0, 4)] || (spend[r.d.slice(0, 4)] = {}); s[c] = (s[c] || 0) + -v; }
+    }
+    y.end = cash + Object.values(pos).reduce((s, p) => s + (p.sh > 1e-6 ? p.cost : 0), 0);
+  }
+  const open = Object.entries(pos).filter(([, p]) => p.sh > 1e-6).map(([n, p]) => ({ n, sh: p.sh, cost: p.cost }));
+  return { cash, open, inv: open.reduce((s, p) => s + p.cost, 0), yr, sym, spend, rows };
+}
+const signEur = v => (v > 0 ? '+' : '') + eur(v);
+function vTR() {
+  if (!S.tr) return `<section class="card"><h2>Trade Republic</h2><p class="hint">Noch keine Daten. Lade den Transaktionsexport aus Trade Republic hoch (CSV).</p>${trImportBtn()}</section>`;
+  const st = trStats(), years = Object.keys(st.yr).sort().reverse(), tot = k => years.reduce((s, y) => s + st.yr[y][k], 0);
+  const syms = Object.entries(st.sym).filter(([n]) => n !== 'Steuererstattungen').sort((a, b) => b[1] - a[1]);
+  const top = syms.filter(x => x[1] > 0).slice(0, 3), flop = syms.filter(x => x[1] < 0).slice(-3).reverse();
+  const tmax = Math.max(1, ...years.map(y => Math.abs(st.yr[y].trade)));
+  const sy = years.find(y => st.spend[y]) || years[0], sp = Object.entries(st.spend[sy] || {}).sort((a, b) => b[1] - a[1]), spTot = sp.reduce((s, x) => s + x[1], 0);
+  const papa = (S.cfg.papa || []).map(p => { const back = (p.zurueck || []).reduce((s, z) => s + z.betrag, 0); return Object.assign({ back }, p); });
+  return `<div class="kpis">
+ <div class="kpi big"><small>Kontostand Trade Republic</small><b>${eur(st.cash + st.inv)}</b></div>
+ <div class="kpi"><small>Guthaben</small><b>${eur(st.cash)}</b></div>
+ <div class="kpi"><small>In Wertpapieren (Kaufwert)</small><b>${eur(st.inv)}</b></div>
+ <div class="kpi full"><small>Trading-Ergebnis seit ${years[years.length - 1]}</small><b class="${tot('trade') < 0 ? 'neg' : 'pos'}">${signEur(tot('trade'))}</b><em>dazu Zinsen &amp; Dividenden ${eur(tot('zins'))}</em></div>
+</div>
+${papa.length ? `<section class="card"><h2>Geld von Papa</h2>${papa.map(p => `<div class="papa"><div class="pot-h"><span>${eur(p.betrag)} am ${dLabel(p.d)}${p.back >= p.betrag ? '<span class="tag ok">zurückgegeben</span>' : ''}</span><span></span></div><small class="hint">${esc(p.wofuer)}${(p.zurueck || []).map(z => ` · ${eur(z.betrag)} zurück am ${dLabel(z.d)}`).join('')}${p.restTR && p.back < p.betrag ? ` · davon auf Trade Republic noch ${eur(st.cash + st.inv)}` : ''}</small></div>`).join('')}</section>` : ''}
+<div class="grid">
+<section class="card"><h2>Trading-Ergebnis je Jahr</h2>${years.slice().reverse().map(y => { const v = st.yr[y].trade, w = (Math.abs(v) / tmax * 100).toFixed(1) + '%'; return `<div class="dv"><span>${y}</span><span class="l">${v < 0 ? `<i style="width:${w}"></i>` : ''}</span><span class="r">${v > 0 ? `<i style="width:${w}"></i>` : ''}</span><b class="${v < 0 ? 'neg' : ''}">${signEur(v)}</b></div>`; }).join('')}
+<p class="note">Realisierte Gewinne und Verluste nach Verkauf (Durchschnittskosten), inkl. Gebühren und Steuern.</p>
+${top.length ? `<div class="subl">Beste Trades</div>${top.map(([n, v]) => `<div class="pot-h"><span>${esc(n)}</span><span class="pos">${signEur(v)}</span></div>`).join('')}` : ''}
+${flop.length ? `<div class="subl">Schlechteste Trades</div>${flop.map(([n, v]) => `<div class="pot-h"><span>${esc(n)}</span><span class="neg">${signEur(v)}</span></div>`).join('')}` : ''}</section>
+<section class="card"><h2>Ausgaben über die TR-Karte ${sy || ''}</h2>${sp.length ? sp.map(([k, v]) => `<div class="kat"><span class="kat-h"><span>${esc(k)}</span><span>${eur(v)}</span></span><span class="track"><i style="width:${(v / sp[0][1] * 100).toFixed(1)}%"></i></span></div>`).join('') + `<div class="pot-h" style="margin-top:8px"><span>Zusammen</span><span>${eur(spTot)}</span></div>` : '<p class="empty">Keine Kartenzahlungen.</p>'}</section>
+</div>
+<section class="card"><h2>Jahresübersicht</h2>${years.map(y => { const x = st.yr[y], row = (l, v) => v ? `<span>${l}</span><span class="${v < 0 ? 'neg' : ''}">${signEur(v)}</span>` : ''; return `<div class="yr"><div class="yr-h"><span>${y}</span><span>${y === today().slice(0, 4) ? 'Stand heute' : 'Stand 31.12.'}: ${eur(x.end)}</span></div><div class="yr-g">${row('Eingezahlt', x.ein)}${row('Ausgezahlt', x.aus)}${row('Von/an Papa', x.papa)}${row('Trading', x.trade)}${row('Zinsen & Dividenden', x.zins)}${row('Ausgaben (Karte, PayPal)', x.ausgabe)}${row('Sonstiges', x.sonst)}</div></div>`; }).join('')}</section>
+<section class="card"><h2>Letzte Bewegungen</h2>${st.rows.slice(-12).reverse().map(r => { const v = trAmt(r), k = trKind(r), lbl = { trade: r.ty === 'SELL' ? 'Verkauf' : 'Kauf', zins: r.ty === 'DIVIDEND' ? 'Dividende' : 'Zinsen', ein: 'Einzahlung', aus: 'Auszahlung', papa: 'Papa', ausgabe: trSpendCat(r), sonst: 'Sonstiges' }[k]; return `<div class="row"><i class="dot ${v >= 0 ? 'b1' : 'b2'}"></i><span class="m"><b>${esc(r.n || (r.ty === 'TRANSFER_DIRECT_DEBIT_INBOUND' ? 'PayPal' : r.cp) || lbl)}</b><small>${dLabel(r.d)} · ${esc(lbl)}${r.oc && r.oc !== 'EUR' ? ' · ' + esc(r.oc) : ''}</small></span><span class="amt">${signEur(v)}</span></div>`; }).join('')}
+${trImportBtn()}<p class="note">Neuen Export aus Trade Republic hochladen – bereits bekannte Buchungen werden erkannt und nicht doppelt gezählt.</p></section>`;
+}
+const trImportBtn = () => `<label class="btn wide" style="display:block;margin-top:12px;cursor:pointer">Export hochladen (CSV)<input type="file" id="tr-file" accept=".csv,text/csv" hidden></label>`;
+function parseCsv(text) {
+  const rows = []; let row = [], f = '', q = false;
+  text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.length > 1);
+}
+async function trImport(file) {
+  const rows = parseCsv(await file.text()), h = rows.shift() || [], ix = n => h.indexOf(n);
+  if (ix('transaction_id') < 0 || ix('amount') < 0) return toast('Das sieht nicht nach einem Trade-Republic-Export aus');
+  const g = (r, n) => (r[ix(n)] || '').trim(), num = x => x === '' ? undefined : Number(x);
+  const recs = rows.map(r => {
+    const o = { id: g(r, 'transaction_id'), ts: g(r, 'datetime'), d: g(r, 'date'), cat: g(r, 'category'), ty: g(r, 'type'), ac: g(r, 'asset_class'), n: g(r, 'name'), sym: g(r, 'symbol'),
+      sh: num(g(r, 'shares')), a: num(g(r, 'amount')) || 0, fee: num(g(r, 'fee')) || 0, tax: num(g(r, 'tax')) || 0, cp: g(r, 'counterparty_name'), desc: g(r, 'description'),
+      mcc: g(r, 'mcc_code'), oa: num(g(r, 'original_amount')), oc: g(r, 'original_currency') };
+    Object.keys(o).forEach(k => (o[k] === '' || o[k] === undefined) && delete o[k]);
+    return o;
+  }).filter(o => o.id && o.d);
+  let added = 0;
+  await online(async () => {
+    S.tr = (await mutate('trade_republic.json', [], l => {
+      const have = new Set(l.map(x => x.id)), nw = recs.filter(x => !have.has(x.id));
+      added = nw.length;
+      return nw.length ? l.concat(nw).sort((a, b) => a.ts.localeCompare(b.ts)) : l;
+    }, 'Trade-Republic-Export eingelesen')).data;
+    LS.set('tr', S.tr);
+  });
+  toast(added ? `${added} neue Buchungen eingelesen` : 'Keine neuen Buchungen');
 }
 function vPlan() {
   const f = forecast(), m = f.months, cur = m.find(p => p.ym === f.now) || m[11], dec = m[11];
@@ -892,6 +1013,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'fk') { F.kat = e.target.value; $('#rows').innerHTML = listRows(); }
   if (e.target.id === 'f-datum') updNext();
   if (e.target.id === 'f-next') sheet.touched = true;
+  if (e.target.id === 'tr-file' && e.target.files[0]) trImport(e.target.files[0]);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) closeSheet(); if (e.key === 'Enter' && e.target.id === 'k-q') { e.preventDefault(); e.target.blur(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet && Date.now() - S.lastSync > 60000) sync(); });
