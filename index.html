@@ -162,6 +162,7 @@ const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => iso(new Date());
 const ymOf = s => s.slice(0, 7);
+const bm = b => b.monat || ymOf(b.datum);   // Monat, für den die Buchung zählt (Gehalt am Monatsende → Folgemonat)
 const ymAdd = (ym, n) => { const i = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n; return `${Math.floor(i / 12)}-${pad(i % 12 + 1)}`; };
 const ymLabel = ym => new Date(ym + '-01T12:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 const dLabel = s => new Date(s + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -286,7 +287,7 @@ async function sync() {
     LS.set('cfg', S.cfg); LS.set('dauer', S.dauer);
     const idx = {};
     for (const f of files) { const m = /^(\d{4}-\d{2})\.json$/.exec(f.name); if (m) idx[m[1]] = f.sha; }
-    const now = ymOf(today()), need = new Set([S.ym]);
+    const now = ymOf(today()), need = new Set([S.ym, ymAdd(now, 1)]);
     for (let i = 0; i < 12; i++) need.add(ymAdd(now, -i));
     if (!S.queue.length) {
       S.index = idx;
@@ -357,7 +358,7 @@ function renderStatus() {
   $('#syncbtn').classList.toggle('spin', S.busy > 0);
 }
 const monthHtml = () => `<div class="month"><button class="ib" data-act="month" data-v="-1" aria-label="Vorheriger Monat">${ic('left')}</button><b>${ymLabel(S.ym)}</b><button class="ib" data-act="month" data-v="1" aria-label="Nächster Monat">${ic('right')}</button></div>`;
-const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${b.typ === 'sparen' ? (b.betrag < 0 ? 'Entnahme · ' : 'Sparen · ') : ''}${esc(b.kategorie)}${b.dauer ? ' · Dauerauftrag' : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
+const rowHtml = (b, withDate) => `<button class="row" data-act="edit" data-v="${esc(b.id)}"><i class="dot ${DOT[b.typ] || 'b2'}"></i><span class="m"><b>${esc(b.notiz || b.kategorie)}</b><small>${withDate ? dLabel(b.datum) + ' · ' : ''}${b.typ === 'sparen' ? (b.betrag < 0 ? 'Entnahme · ' : 'Sparen · ') : ''}${esc(b.kategorie)}${b.monat && b.monat !== ymOf(b.datum) ? ' · zählt für ' + MON[+b.monat.slice(5) - 1] : ''}${b.dauer ? ' · Dauerauftrag' : ''}</small></span><span class="amt">${amt(b)}</span></button>`;
 
 function vDash() {
   const list = mlist(S.ym), s = sums(list), saldo = s.ein - s.aus - s.spar;
@@ -406,7 +407,7 @@ function vDauer() {
  <div class="kpi"><small><i class="sw b2"></i>Feste Ausgaben / Monat</small><b>${eur(fix('ausgabe'))}</b></div>
  <div class="kpi full"><small><i class="sw b3"></i>Festes Sparen / Monat</small><b>${eur(fix('sparen'))}</b></div>
 </div>
-<section class="card"><h2>Daueraufträge</h2>${S.dauer.length ? S.dauer.map(r => { const n = nextDue(r); return `<button class="row" data-act="dedit" data-v="${esc(r.id)}"><i class="dot ${DOT[r.typ] || 'b2'}"></i><span class="m"><b>${esc(r.name)}</b><small>${INTERVALLE[r.intervall] || ''} · ${r.aktiv === false ? 'pausiert' : n ? 'nächste Buchung ' + dLabel(n) : 'beendet'}</small></span><span class="amt">${amt(r)}</span></button>`; }).join('') : '<p class="empty">Noch keine Daueraufträge. Miete, Gehalt oder Abos werden damit automatisch gebucht.</p>'}
+<section class="card"><h2>Daueraufträge</h2>${S.dauer.length ? S.dauer.map(r => { const n = nextDue(r); return `<button class="row" data-act="dedit" data-v="${esc(r.id)}"><i class="dot ${DOT[r.typ] || 'b2'}"></i><span class="m"><b>${esc(r.name)}</b><small>${INTERVALLE[r.intervall] || ''}${r.folgemonat ? ' für Folgemonat' : ''} · ${r.aktiv === false ? 'pausiert' : n ? 'nächste Buchung ' + dLabel(n) : 'beendet'}</small></span><span class="amt">${amt(r)}</span></button>`; }).join('') : '<p class="empty">Noch keine Daueraufträge. Miete, Gehalt oder Abos werden damit automatisch gebucht.</p>'}
 <button class="btn pri wide" data-act="dnew">Dauerauftrag anlegen</button></section>`;
 }
 function vSet() {
@@ -443,14 +444,30 @@ function chipsHtml() {
 const lastKat = t => { const k = LS.get('kat_' + t, null); return kats(t).includes(k) ? k : null; };
 function openB(o) {
   const b = o || { typ: 'ausgabe', datum: S.ym === ymOf(today()) ? today() : S.ym + '-01' };
-  sheet = { kind: 'b', orig: o, typ: b.typ, kat: b.kategorie || lastKat(b.typ) };
+  sheet = { kind: 'b', orig: o, typ: b.typ, kat: b.kategorie || lastKat(b.typ), touched: !!o };
   showSheet(`<form data-form="b"><h2>${o ? 'Buchung bearbeiten' : 'Neue Buchung'}</h2><div id="f-seg">${segHtml()}</div>
 <input type="text" id="f-betrag" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Betrag in Euro" value="${o ? fmtIn(o.betrag) : ''}">
 <p class="hint" id="f-hint"${b.typ === 'sparen' ? '' : ' hidden'}>Geld, das du weglegst. Für eine Entnahme ein Minus vor den Betrag setzen.</p>
 <label>Kategorie</label><div class="chips" id="f-kat">${chipsHtml()}</div>
 <div class="two"><div><label for="f-datum">Datum</label><input type="date" id="f-datum" value="${esc(b.datum)}" required></div><div><label for="f-notiz">Notiz (optional)</label><input type="text" id="f-notiz" maxlength="80" value="${esc(b.notiz || '')}" autocomplete="off"></div></div>
+<label class="check"><input type="checkbox" id="f-next"${o && o.monat && o.monat !== ymOf(o.datum) ? ' checked' : ''}> <span id="f-nextl"></span></label>
+<p class="hint">Gehalt am Monatsende und das Sparen danach gehören zum Folgemonat. Wird automatisch vorgeschlagen.</p>
 <div class="acts">${o ? '<button type="button" class="btn del" data-act="delB">Löschen</button>' : ''}<button type="button" class="btn" data-act="close">Abbrechen</button><button class="btn pri">Speichern</button></div></form>`);
+  updNext();
   if (!o) $('#f-betrag').focus();
+}
+// Gehalt ab dem 15. und Sparen nach dem Gehaltseingang zählen für den Folgemonat
+function autoNext(typ, kat, datum) {
+  if (typ === 'einnahme') return kat === 'Gehalt' && +datum.slice(8) >= 15;
+  if (typ !== 'sparen') return false;
+  const m = ymOf(datum), self = sheet.orig ? sheet.orig.id : '';
+  return [m, ymAdd(m, 1)].some(y => mlist(y).some(x => x.typ === 'einnahme' && x.kategorie === 'Gehalt' && ymOf(x.datum) === m && bm(x) !== m && x.datum <= datum && x.id !== self));
+}
+function updNext() {
+  const d = $('#f-datum').value, cb = $('#f-next');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+  $('#f-nextl').textContent = 'Zählt für ' + ymLabel(ymAdd(ymOf(d), 1));
+  if (!sheet.touched) cb.checked = autoNext(sheet.typ, sheet.kat, d);
 }
 function openD(o) {
   const r = o || { typ: 'ausgabe', intervall: 'monat', start: today() };
@@ -460,6 +477,7 @@ function openD(o) {
 <label>Kategorie</label><div class="chips" id="f-kat">${chipsHtml()}</div>
 <label for="d-int">Intervall</label><select id="d-int">${Object.entries(INTERVALLE).map(([v, l]) => `<option value="${v}"${v === r.intervall ? ' selected' : ''}>${l}</option>`).join('')}</select>
 <div class="two"><div><label for="d-start">Erste Buchung</label><input type="date" id="d-start" value="${esc(r.start)}" required></div><div><label for="d-ende">Ende (optional)</label><input type="date" id="d-ende" value="${esc(r.ende || '')}"></div></div>
+<label class="check"><input type="checkbox" id="d-next"${r.folgemonat ? ' checked' : ''}> Zählt für den Folgemonat (z. B. Gehalt am Monatsende)</label>
 <label class="check"><input type="checkbox" id="d-aktiv"${r.aktiv === false ? '' : ' checked'}> Aktiv</label>
 ${o ? '' : '<p class="hint">Liegt die erste Buchung in der Vergangenheit, werden alle Termine seitdem nachgebucht.</p>'}
 <div class="acts">${o ? '<button type="button" class="btn del" data-act="ddel">Löschen</button>' : ''}<button type="button" class="btn" data-act="close">Abbrechen</button><button class="btn pri">Speichern</button></div></form>`);
@@ -471,20 +489,22 @@ const FORM = {
     if (!sheet.kat) return toast('Bitte eine Kategorie wählen');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return toast('Bitte ein Datum wählen');
     const b = { id: o ? o.id : uid(), datum, typ: sheet.typ, betrag, kategorie: sheet.kat, notiz: $('#f-notiz').value.trim() };
+    if ($('#f-next').checked) b.monat = ymAdd(ymOf(datum), 1);
     if (o && o.dauer) b.dauer = o.dauer;
     b.erstellt = o && o.erstellt || new Date().toISOString();
     LS.set('kat_' + b.typ, b.kategorie);
     closeSheet();
-    if (o && ymOf(o.datum) !== ymOf(datum)) enqueue({ t: 'del', ym: ymOf(o.datum), id: o.id });
-    enqueue({ t: 'set', ym: ymOf(datum), b });
-    toast(ymOf(datum) === S.ym ? 'Gespeichert' : 'Gespeichert in ' + ymLabel(ymOf(datum)));
+    const ym = bm(b);
+    if (o && bm(o) !== ym) enqueue({ t: 'del', ym: bm(o), id: o.id });
+    enqueue({ t: 'set', ym, b });
+    toast(ym === S.ym ? 'Gespeichert' : 'Gespeichert in ' + ymLabel(ym));
   },
   async d() {
     const o = sheet.orig, betrag = parseAmt($('#d-betrag').value), start = $('#d-start').value, ende = $('#d-ende').value;
     if (isNaN(betrag)) { toast('Bitte einen Betrag eingeben'); $('#d-betrag').focus(); return; }
     if (!sheet.kat) return toast('Bitte eine Kategorie wählen');
     if (ende && ende < start) return toast('Das Ende liegt vor der ersten Buchung');
-    const r = { id: o ? o.id : uid(), name: $('#d-name').value.trim(), typ: sheet.typ, betrag, kategorie: sheet.kat, intervall: $('#d-int').value, start, ende: ende || null, aktiv: $('#d-aktiv').checked };
+    const r = { id: o ? o.id : uid(), name: $('#d-name').value.trim(), typ: sheet.typ, betrag, kategorie: sheet.kat, intervall: $('#d-int').value, start, ende: ende || null, aktiv: $('#d-aktiv').checked, folgemonat: $('#d-next').checked };
     closeSheet();
     const ok = await online(async () => {
       S.dauer = (await mutate('dauer.json', [], l => l.some(x => x.id === r.id) ? l.map(x => x.id === r.id ? r : x) : [...l, r], 'Dauerauftrag gespeichert')).data;
@@ -518,9 +538,9 @@ async function exportCsv() {
   const yms = [...new Set(Object.keys(S.index).concat(Object.keys(S.months)))].sort();
   if (!(await online(() => Promise.all(yms.map(ensureMonth))))) return;
   const safe = s => /^[=+\-@]/.test(s) ? "'" + s : s;
-  const rows = [['Datum', 'Typ', 'Kategorie', 'Betrag', 'Notiz']];
+  const rows = [['Datum', 'Typ', 'Kategorie', 'Betrag', 'Notiz', 'Zählt für']];
   for (const ym of yms) for (const b of sorted(mlist(ym)).reverse())
-    rows.push([b.datum, { einnahme: 'Einnahme', sparen: 'Sparen' }[b.typ] || 'Ausgabe', safe(b.kategorie), fmtIn(b.typ === 'einnahme' ? b.betrag : -b.betrag), safe(b.notiz || '')]);
+    rows.push([b.datum, { einnahme: 'Einnahme', sparen: 'Sparen' }[b.typ] || 'Ausgabe', safe(b.kategorie), fmtIn(b.typ === 'einnahme' ? b.betrag : -b.betrag), safe(b.notiz || ''), bm(b)]);
   const text = '﻿' + rows.map(r => r.map(c => /[";\r\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
@@ -544,9 +564,9 @@ const ACT = {
   new() { openB(); },
   edit(v) { const b = mlist(S.ym).find(x => x.id === v); if (b) openB(b); },
   close() { closeSheet(); },
-  typ(v) { sheet.typ = v; sheet.kat = sheet.kind === 'b' ? lastKat(v) : null; $('#f-seg').innerHTML = segHtml(); $('#f-kat').innerHTML = chipsHtml(); const hi = $('#f-hint'); if (hi) hi.hidden = v !== 'sparen'; },
-  kat(v) { sheet.kat = v; $('#f-kat').innerHTML = chipsHtml(); },
-  delB() { const o = sheet.orig; if (!confirm('Diese Buchung löschen?')) return; closeSheet(); enqueue({ t: 'del', ym: ymOf(o.datum), id: o.id }); toast('Gelöscht'); },
+  typ(v) { sheet.typ = v; sheet.kat = sheet.kind === 'b' ? lastKat(v) : null; $('#f-seg').innerHTML = segHtml(); $('#f-kat').innerHTML = chipsHtml(); const hi = $('#f-hint'); if (hi) hi.hidden = v !== 'sparen'; if (sheet.kind === 'b') updNext(); },
+  kat(v) { sheet.kat = v; $('#f-kat').innerHTML = chipsHtml(); if (sheet.kind === 'b') updNext(); },
+  delB() { const o = sheet.orig; if (!confirm('Diese Buchung löschen?')) return; closeSheet(); enqueue({ t: 'del', ym: bm(o), id: o.id }); toast('Gelöscht'); },
   dnew() { openD(); },
   dedit(v) { const r = S.dauer.find(x => x.id === v); if (r) openD(r); },
   ddel() {
@@ -570,7 +590,11 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('submit', e => { e.preventDefault(); const f = FORM[e.target.dataset.form]; if (f) f(e.target); });
 document.addEventListener('input', e => { if (e.target.id === 'q') { F.q = e.target.value; $('#rows').innerHTML = listRows(); } });
-document.addEventListener('change', e => { if (e.target.id === 'fk') { F.kat = e.target.value; $('#rows').innerHTML = listRows(); } });
+document.addEventListener('change', e => {
+  if (e.target.id === 'fk') { F.kat = e.target.value; $('#rows').innerHTML = listRows(); }
+  if (e.target.id === 'f-datum') updNext();
+  if (e.target.id === 'f-next') sheet.touched = true;
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) closeSheet(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheet && Date.now() - S.lastSync > 60000) sync(); });
 window.addEventListener('online', () => sync());
