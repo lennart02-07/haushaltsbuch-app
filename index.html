@@ -80,6 +80,12 @@ nav .add span,nav .lg{display:none}
 .pot-h span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 .pot small{display:block;color:var(--ink2);font-size:13px;margin-top:2px}
 .note{font-size:12px;color:var(--ink2);margin-top:10px}
+.acc{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;align-items:baseline;font-variant-numeric:tabular-nums}
+.acc .h{font-size:12px;color:var(--ink2);text-align:right}
+.acc .h:first-child{text-align:left}
+.acc span:not(.h){text-align:right;white-space:nowrap}
+.acc span.n{text-align:left;white-space:normal}
+.acc .sum{font-weight:600;border-top:1px solid var(--line);padding-top:6px}
 .day{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2);padding:12px 2px 4px;font-variant-numeric:tabular-nums}
 .row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 2px;border-bottom:1px solid var(--line)}
 .row:last-of-type{border-bottom:0}
@@ -571,6 +577,46 @@ ${series('cu', 'var(--ink2)')}${series('cs', 'var(--s3)')}
 ${m.map((p, i) => `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle"${i === sel ? ' style="fill:var(--ink);font-weight:600"' : ''}>${MON[i]}</text>`).join('')}
 </svg>`;
 }
+// Kontostände: Anker (Stand + Zeitpunkt) aus config.json, danach jede neue Buchung dazugerechnet
+const accNames = () => ['Girokonto', ...kats('sparen')];
+const afterAnchor = (b, k) => { const d = k.seit.slice(0, 10); return b.datum > d || (b.datum === d && new Date(b.erstellt || 0) > new Date(k.seit)); };
+function balances() {
+  const K = S.cfg.konten || {}, all = Object.values(S.months).flatMap(m => m.list), t = today(), end = t.slice(0, 4) + '-12-31', f = forecast();
+  const flow = (name, b) => name === 'Girokonto' ? (b.typ === 'einnahme' ? b.betrag : -b.betrag) : (b.typ === 'sparen' && b.kategorie === name ? b.betrag : 0);
+  // Prognose bis 31.12. nach echtem Datum: kommende Daueraufträge + sonstige Ausgaben/Einnahmen wie im Durchschnitt
+  const fut = {}; accNames().forEach(n => fut[n] = 0);
+  for (const r of rules()) for (const d of ruleDates(r, t, end)) {
+    fut.Girokonto += r.typ === 'einnahme' ? r.betrag : -r.betrag;
+    if (r.typ === 'sparen' && r.kategorie in fut) fut[r.kategorie] += r.betrag;
+  }
+  for (let ym = ymOf(t); ym <= end.slice(0, 7); ym = ymAdd(ym, 1)) {
+    const sp = split(mlist(ym).filter(b => !b.monat || b.monat === ymOf(b.datum)));
+    fut.Girokonto += Math.max(0, f.typ.einnahme - sp.einnahme[1]) - Math.max(0, f.typ.ausgabe - sp.ausgabe[1]);
+  }
+  return accNames().map(n => {
+    const k = K[n];
+    if (!k) return { n, has: false };
+    const now = k.stand + all.filter(b => afterAnchor(b, k)).reduce((s, b) => s + flow(n, b), 0);
+    return { n, has: true, now, end: now + fut[n], seit: k.seit };
+  });
+}
+function accHtml() {
+  const a = balances(), h = a.filter(x => x.has), sum = k => h.reduce((s, x) => s + x[k], 0);
+  if (!h.length) return `<p class="hint">Trag deine Kontostände ein, dann siehst du hier, was du heute hast und am 31.12. voraussichtlich haben wirst.</p><button class="btn wide" data-act="konten">Kontostände eintragen</button>`;
+  const seit = h.map(x => x.seit).sort()[0];
+  return `<div class="acc"><span class="h">Konto</span><span class="h">Heute</span><span class="h">31.12.</span>
+${a.map(x => `<span class="n">${esc(x.n)}</span>${x.has ? `<span>${eur(x.now)}</span><span>${eur(x.end)}</span>` : '<span class="hint">–</span><span class="hint">–</span>'}`).join('')}
+<span class="n sum">Zusammen</span><span class="sum">${eur(sum('now'))}</span><span class="sum">${eur(sum('end'))}</span></div>
+<p class="note">Stand vom ${dLabel(seit.slice(0, 10))}, seitdem mit deinen Buchungen fortgeschrieben. Die Prognose enthält kommende Daueraufträge (auch ein Gehalt Ende Dezember, das schon für Januar zählt) und sonstige Ausgaben wie im Durchschnitt. Depotkurse und Zinsen ändern sich nicht von selbst – ab und zu aktualisieren.</p>
+<button class="btn wide" data-act="konten">Kontostände aktualisieren</button>`;
+}
+function openKonten() {
+  const a = balances();
+  sheet = { kind: 'k' };
+  showSheet(`<form data-form="konten"><h2>Kontostände</h2><p class="hint">Aktuellen Stand laut Bank eintragen. Leer lassen = unverändert.</p>
+${a.map((x, i) => `<label for="k-${i}">${esc(x.n)}</label><input type="text" id="k-${i}" data-n="${esc(x.n)}" inputmode="decimal" placeholder="${x.has ? fmtIn(x.now) : 'z. B. 1.234,56'}" autocomplete="off">`).join('')}
+<div class="acts"><button type="button" class="btn" data-act="close">Abbrechen</button><button class="btn pri">Speichern</button></div></form>`);
+}
 function vPlan() {
   const f = forecast(), m = f.months, cur = m.find(p => p.ym === f.now) || m[11], dec = m[11];
   const sel = F.psel != null ? F.psel : m.findIndex(p => p.ym === f.now), p = m[Math.max(0, sel)];
@@ -582,6 +628,7 @@ function vPlan() {
  <div class="kpi"><small><i class="sw" style="background:var(--ink2)"></i>Übrig ${f.year}</small><b class="${dec.cu < 0 ? 'neg' : ''}">${eur(dec.cu)}</b></div>
  <div class="kpi full"><small>Bis 31.12. zusammen mehr als zu Jahresbeginn</small><b class="${dec.cs + dec.cu < 0 ? 'neg' : ''}">${eur(dec.cs + dec.cu)}</b></div>
 </div></section>
+<section class="card"><h2>Kontostände</h2>${accHtml()}</section>
 <section class="card"><h2>Sparverlauf ${f.year}</h2>${chartSvg(m, sel)}
 <div class="pinfo"><b>${ymLabel(p.ym)}${p.fc ? ' (Prognose)' : ''}:</b> gespart ${eur(p.cs)} · übrig ${eur(p.cu)} <span class="hint">(bis dahin)</span></div>
 <div class="legend"><span><i class="ln" style="color:var(--s3)"></i>Gespart</span><span><i class="ln" style="color:var(--ink2)"></i>Übrig auf dem Konto</span><span><i class="ln d" style="color:var(--ink2)"></i>Prognose</span></div>
@@ -741,6 +788,17 @@ const FORM = {
     if (unters(t, o).some(k => k.toLowerCase() === n.toLowerCase())) return toast('Diese Unterkategorie gibt es schon');
     addUnter(t, o, n);
   },
+  konten() {
+    const upd = {}, seit = new Date().toISOString();
+    for (const el of document.querySelectorAll('[data-form=konten] input')) {
+      if (!el.value.trim()) continue;
+      const zero = /^0+([.,]0+)?$/.test(el.value.trim()), v = zero ? 0 : parseAmt(el.value, true);
+      if (isNaN(v)) return toast('Bitte einen gültigen Betrag eingeben');
+      upd[el.dataset.n] = { stand: v, seit };
+    }
+    closeSheet();
+    if (Object.keys(upd).length) cfgChange(c => { c.konten = Object.assign({}, c.konten || {}, upd); return c; });
+  },
   async setup() {
     const err = $('#s-err'); err.textContent = 'Verbinde …';
     S.repo = $('#s-repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '');
@@ -789,6 +847,7 @@ const ACT = {
   katf(v) { F.q = ''; F.kat = v; S.view = 'list'; render(); window.scrollTo(0, 0); },
   kopen(v) { F.open = F.open === v ? '' : v; render(); },
   psel(v) { F.psel = +v; render(); },
+  konten() { openKonten(); },
   sync() { sync(); },
   new() { openB(); },
   edit(v) { const b = mlist(S.ym).find(x => x.id === v); if (b) openB(b); },
