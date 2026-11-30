@@ -41,6 +41,7 @@ header h1{font:600 18px/1.2 var(--display);color:var(--ink);flex:1;letter-spacin
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(15,23,42,.05);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--ink2);padding:4px 0;border-radius:8px;min-width:0}
 nav button .icon{width:40px;height:28px;padding:4px 10px;border-radius:999px;transition:background .15s var(--ease)}
+@media(max-width:420px){nav button{font-size:10.5px;letter-spacing:-.1px}nav button .icon{width:34px;padding:4px 7px}nav .add{flex-basis:48px;height:48px;margin:-18px 3px 0}}
 nav button.on{color:var(--accent-h)}
 nav button.on .icon{background:var(--accent-soft)}
 nav .add{flex:0 0 52px;height:52px;border-radius:14px;background:var(--accent);color:#fff;margin:-20px 6px 0;box-shadow:0 6px 16px rgba(37,99,235,.35);justify-content:center}
@@ -264,7 +265,7 @@ const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Ok
 const ICON = {
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', plus: 'M12 5v14M5 12h14',
   repeat: 'M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3', set: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
-  sync: 'M21 12a9 9 0 11-3-6.7M21 3v6h-6', trend: 'M3 17l6-6 4 4 8-8M14 7h7v7', tr: 'M3 7h18v13H3zM16 13.5h2M6 7l2-4h8l2 4', left: 'M15 18l-6-6 6-6', home: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6', bank: 'M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3z', right: 'M9 18l6-6-6-6' };
+  sync: 'M21 12a9 9 0 11-3-6.7M21 3v6h-6', trend: 'M3 17l6-6 4 4 8-8M14 7h7v7', tr: 'M3 7h18v13H3zM16 13.5h2M6 7l2-4h8l2 4', left: 'M15 18l-6-6 6-6', sc: 'M21 12A9 9 0 1 1 12 3v9zM15 2.6A9 9 0 0 1 21.4 9H15z', home: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6', bank: 'M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3z', right: 'M9 18l6-6-6-6' };
 
 // ---------- Helfer ----------
 const $ = s => document.querySelector(s);
@@ -496,16 +497,17 @@ function render() {
 <header>${LOGO}<h1>Haushaltsbuch</h1><button class="ib" id="listbtn" data-act="list" title="Alle Buchungen" aria-label="Alle Buchungen">${ic('list')}</button><button class="ib" id="syncbtn" data-act="sync" title="Aktualisieren" aria-label="Aktualisieren">${ic('sync')}</button></header>
 <div id="status" role="status"></div>
 <nav>
- <button data-act="view" data-v="all">${ic('home')}<span>Übersicht</span></button>
+ <button data-act="view" data-v="all">${ic('home')}<span class="sm">Start</span><span class="lg">Übersicht</span></button>
  <button data-act="view" data-v="dash">${ic('bank')}<span>Sparkasse</span></button>
  <button class="add" data-act="new" aria-label="Neue Buchung">${ic('plus')}<span>Neue Buchung</span></button>
  <button data-act="view" data-v="tr">${ic('tr')}<span class="sm">TR</span><span class="lg">Trade Republic</span></button>
+ <button data-act="view" data-v="sc">${ic('sc')}<span class="sm">Scalable</span><span class="lg">Scalable Capital</span></button>
  <button data-act="view" data-v="dauer">${ic('trend')}<span>Planung</span></button>
  <button data-act="view" data-v="set">${ic('set')}<span class="sm">Mehr</span><span class="lg">Einstellungen</span></button>
 </nav>
 <main id="view"></main>`;
   const v = $('#view');
-  v.innerHTML = ({ all: vAll, dash: vDash, list: vList, dauer: vPlan, tr: vTR, set: vSet })[S.view]();
+  v.innerHTML = ({ all: vAll, dash: vDash, list: vList, dauer: vPlan, tr: vTR, sc: vSC, set: vSet })[S.view]();
   if (render.last !== S.view + S.ym) { render.last = S.view + S.ym; v.classList.remove('fin'); void v.offsetWidth; v.classList.add('fin'); clearTimeout(render.t); render.t = setTimeout(() => v.classList.remove('fin'), 260); }
   document.querySelectorAll('nav [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === S.view)); $('#listbtn').classList.toggle('on', S.view === 'list');
   renderStatus();
@@ -808,7 +810,7 @@ const trSpendCat = r => r.mcc ? MCC[r.mcc] || 'Sonstiges' : r.ty === 'TRANSFER_D
 // Von Hand gebuchte Umbuchungen von/zu Trade Republic zählen sofort zum TR-Stand – bis der TR-Export die Überweisung selbst enthält
 function trManual() {
   if (!S.tr) return 0;
-  const rows = S.tr.filter(r => trKind(r) === 'ein' || trKind(r) === 'aus'), used = new Set();
+  const rows = S.tr.filter(r => ['ein', 'aus', 'ausgabe'].includes(trKind(r))), used = new Set();
   let v = 0;
   for (const b of Object.values(S.months).flatMap(m => m.list)) {
     if (b.typ !== 'umbuchung' || (b.von !== 'tr' && b.nach !== 'tr') || String(b.id).startsWith('tr-')) continue;
@@ -941,13 +943,28 @@ async function trImport(file) {
     }, 'Trade-Republic-Export eingelesen')).data;
     LS.set('tr', S.tr);
   });
-  const cutD = papaCut(), exp = fresh.filter(r => trKind(r) === 'ausgabe').map(trBooking).filter(b => b.betrag > 0)
-    .concat(fresh.filter(r => trKind(r) === 'papa' && r.d > cutD).map(papaBooking));
-  // schon von Hand eingetragene Umbuchung (gleicher Betrag, gleiche Richtung, ±3 Tage) nicht doppelt anlegen
-  const allB = Object.values(S.months).flatMap(m => m.list), dup = b => b.typ === 'umbuchung' && allB.some(x => x.typ === 'umbuchung' && x.id !== b.id && x.von === b.von && x.nach === b.nach && Math.abs(x.betrag - b.betrag) < 0.005 && Math.abs(new Date(x.datum) - new Date(b.datum)) <= 3 * 864e5);
-  exp.push(...fresh.filter(r => trKind(r) === 'ein' || trKind(r) === 'aus').map(trOwnBooking).filter(b => b.betrag > 0 && !dup(b)));
+  // Überweisung schon von Hand als Umbuchung von/zu Trade Republic eingetragen (gleicher Betrag, gleiche Richtung, ±3 Tage)
+  // → nicht noch einmal anlegen, egal wohin (z. B. Scalable Capital, dessen IBAN die App nicht kennt)
+  const man = Object.values(S.months).flatMap(m => m.list).filter(x => x.typ === 'umbuchung' && !String(x.id).startsWith('tr-') && (x.von === 'tr' || x.nach === 'tr')), used = new Set();
+  const covered = r => { const v = trAmt(r), i = man.findIndex((x, j) => !used.has(j) && (v < 0 ? x.von === 'tr' : x.nach === 'tr') && Math.abs(x.betrag - Math.abs(v)) < 0.005 && Math.abs(new Date(x.datum) - new Date(r.d)) <= 3 * 864e5); if (i < 0) return false; used.add(i); return true; };
+  const fr = fresh.filter(r => !['ein', 'aus', 'ausgabe'].includes(trKind(r)) || !covered(r)), cutD = papaCut();
+  const exp = fr.filter(r => trKind(r) === 'ausgabe').map(trBooking).filter(b => b.betrag > 0)
+    .concat(fr.filter(r => trKind(r) === 'papa' && r.d > cutD).map(papaBooking))
+    .concat(fr.filter(r => trKind(r) === 'ein' || trKind(r) === 'aus').map(trOwnBooking).filter(b => b.betrag > 0));
   exp.forEach(b => enqueue({ t: 'set', ym: bm(b), b }));
   toast(added ? `${added} neue Buchungen eingelesen${exp.length ? `, davon ${exp.length} ins Haushaltsbuch` : ''}` : 'Keine neuen Buchungen');
+}
+// Scalable Capital: Stand aus Kontostand + Buchungen/Umbuchungen (noch kein Import)
+function vSC() {
+  const l = sorted(Object.values(S.months).flatMap(m => m.list).filter(b => inScope(b, 'sc'))), a = balances().find(x => x.n === 'Scalable Capital');
+  const um = d => l.filter(b => b.typ === 'umbuchung' && b[d] === 'sc').reduce((s, b) => s + b.betrag, 0);
+  return `<div class="kpis">
+ <div class="kpi big"><small>Kontostand Scalable Capital</small><b>${a && a.has ? eur(a.now) : '–'}</b>${a && a.has ? `<em>Stand vom ${dLabel(a.seit.slice(0, 10))}, seitdem mit deinen Buchungen fortgeschrieben</em>` : ''}</div>
+ <div class="kpi"><small><i class="sw b1"></i>Eingezahlt</small><b>${eur(um('nach'))}</b></div>
+ <div class="kpi"><small><i class="sw b2"></i>Ausgezahlt</small><b>${eur(um('von'))}</b></div>
+</div>
+<section class="card"><h2>Buchungen</h2>${l.length ? l.map(b => rowHtml(b, true)).join('') : '<p class="empty">Noch keine Buchungen. Geld verschiebst du über „+“ → Umbuchung.</p>'}</section>
+<section class="card"><h2>Depotwert</h2><p class="hint" style="padding-top:0">Die App kennt nur, was du ein- und auszahlst. Kursgewinne und den aktuellen Depotwert trägst du über „Kontostand aktualisieren“ ein.</p><button class="btn wide" data-act="konten">Kontostand aktualisieren</button></section>`;
 }
 function vPlan() {
   const f = forecast(), m = f.months, cur = m.find(p => p.ym === f.now) || m[11], dec = m[11];
