@@ -779,7 +779,7 @@ function accHtml() {
   return `<div class="acc"><span class="h">Konto</span><span class="h">Heute</span><span class="h">31.12.</span>
 ${a.filter(x => x.has || x.n === 'Girokonto').map(x => `<span class="n">${esc(x.n)}</span>${x.has ? `<span>${eur(x.now)}</span><span>${eur(x.end)}</span>` : '<span class="hint">–</span><span class="hint">–</span>'}`).join('')}
 <span class="n${S.tr ? '' : ' sum'}">${S.tr ? 'Sparkasse zusammen' : 'Zusammen'}</span><span class="${S.tr ? '' : 'sum'}">${eur(sum('now'))}</span><span class="${S.tr ? '' : 'sum'}">${eur(sum('end'))}</span>
-${S.tr ? (() => { const t = trS(), v = t.cash + t.inv; return `<span class="n">Trade Republic</span><span>${eur(v)}</span><span>${eur(v)}</span><span class="n sum">Vermögen gesamt</span><span class="sum">${eur(sum('now') + v)}</span><span class="sum">${eur(sum('end') + v)}</span>`; })() : ''}</div>
+${S.tr ? (() => { const t = trS(), v = t.cash + t.inv + trManual(); return `<span class="n">Trade Republic</span><span>${eur(v)}</span><span>${eur(v)}</span><span class="n sum">Vermögen gesamt</span><span class="sum">${eur(sum('now') + v)}</span><span class="sum">${eur(sum('end') + v)}</span>`; })() : ''}</div>
 <p class="note">Stand vom ${dLabel(seit.slice(0, 10))}, seitdem mit deinen Buchungen und Umbuchungen fortgeschrieben. Die Prognose rechnet je Kalendermonat mit einem typischen Monat (Gehalt und Ausgaben wie zuletzt, auch das Gehalt Ende Dezember) abzüglich schon Gebuchtem. Depotkurse und Zinsen ändern sich nicht von selbst – ab und zu aktualisieren.</p>
 <button class="btn wide" data-act="konten">Kontostände aktualisieren</button>`;
 }
@@ -805,6 +805,18 @@ const MCC = { 6011: 'Bargeld am Automaten', 4722: 'Reisebuchungen', 3858: 'Hotel
   5942: 'Hobby & Bücher', 5941: 'Sport', 5651: 'Kleidung', 7996: 'Freizeit', 7922: 'Freizeit', 5964: 'Shopping', 5399: 'Shopping', 5817: 'Digitales', 9399: 'Behörden' };
 const trSpendCat = r => r.mcc ? MCC[r.mcc] || 'Sonstiges' : r.ty === 'TRANSFER_DIRECT_DEBIT_INBOUND' ? 'PayPal-Zahlungen' : /check24|hotel/i.test(r.cp || '') ? 'Hotel' : r.ty === 'CARD_ORDERING_FEE' ? 'Gebühren' : 'Sonstiges';
 // Auswertung: Kontostand, Positionen zum Einstandswert, realisierte Gewinne (Durchschnittskosten) je Jahr und Wertpapier
+// Von Hand gebuchte Umbuchungen von/zu Trade Republic zählen sofort zum TR-Stand – bis der TR-Export die Überweisung selbst enthält
+function trManual() {
+  if (!S.tr) return 0;
+  const rows = S.tr.filter(r => trKind(r) === 'ein' || trKind(r) === 'aus'), used = new Set();
+  let v = 0;
+  for (const b of Object.values(S.months).flatMap(m => m.list)) {
+    if (b.typ !== 'umbuchung' || (b.von !== 'tr' && b.nach !== 'tr') || String(b.id).startsWith('tr-')) continue;
+    const sg = b.nach === 'tr' ? 1 : -1, i = rows.findIndex((r, j) => !used.has(j) && Math.abs(trAmt(r) - sg * b.betrag) < 0.005 && Math.abs(new Date(r.d) - new Date(b.datum)) <= 3 * 864e5);
+    if (i >= 0) used.add(i); else v += sg * b.betrag;
+  }
+  return v;
+}
 function trStats() {
   const rows = [...(S.tr || [])].sort((a, b) => a.ts.localeCompare(b.ts)), pos = {}, yr = {}, sym = {}, spend = {}, gains = [], cnt = {};
   let cash = 0;
@@ -871,14 +883,14 @@ const dY = d => new Date(d + 'T12:00').toLocaleDateString('de-DE', { day: 'numer
 const signEur = v => (v > 0 ? '+' : '') + eur(v);
 function vTR() {
   if (!S.tr) return `<section class="card"><h2>Trade Republic</h2><p class="hint">Noch keine Daten. Lade den Transaktionsexport aus Trade Republic hoch (CSV).</p>${trImportBtn()}</section>`;
-  const st = trStats(), years = Object.keys(st.yr).sort().reverse(), tot = k => years.reduce((s, y) => s + st.yr[y][k], 0);
+  const st = trStats(), man = trManual(), years = Object.keys(st.yr).sort().reverse(), tot = k => years.reduce((s, y) => s + st.yr[y][k], 0);
   const syms = Object.entries(st.sym).filter(([n]) => n !== 'Steuererstattungen').sort((a, b) => b[1] - a[1]);
   const top = syms.filter(x => x[1] > 0).slice(0, 3), flop = syms.filter(x => x[1] < 0).slice(-3).reverse();
   const tmax = Math.max(1, ...years.map(y => Math.abs(st.yr[y].trade)));
   const sy = years.find(y => st.spend[y]) || years[0], sp = Object.entries(st.spend[sy] || {}).sort((a, b) => b[1] - a[1]), spTot = sp.reduce((s, x) => s + x[1], 0);
   return `<div class="kpis">
- <div class="kpi big"><small>Kontostand Trade Republic</small><b>${eur(st.cash + st.inv)}</b></div>
- <div class="kpi"><small>Guthaben</small><b>${eur(st.cash)}</b></div>
+ <div class="kpi big"><small>Kontostand Trade Republic</small><b>${eur(st.cash + st.inv + man)}</b></div>
+ <div class="kpi"><small>Guthaben</small><b>${eur(st.cash + man)}</b></div>
  <div class="kpi"><small>In Wertpapieren (Kaufwert)</small><b>${eur(st.inv)}</b></div>
  <div class="kpi full"><small>Trading-Ergebnis seit ${years[years.length - 1]}</small><b class="${tot('trade') < 0 ? 'neg' : 'pos'}">${signEur(tot('trade'))}</b><em>dazu Zinsen &amp; Dividenden ${eur(tot('zins'))}</em></div>
 </div>

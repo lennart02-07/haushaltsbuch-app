@@ -1,5 +1,5 @@
 // App-Hülle offline verfügbar machen; online immer die neueste Version laden
-const C = 'hb-v5';
+const C = 'hb-v6';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png']))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
